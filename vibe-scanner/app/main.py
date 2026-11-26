@@ -49,6 +49,7 @@ def create_app(
     async def lifespan(_app: FastAPI):
         cfg.DATA_DIR.mkdir(parents=True, exist_ok=True)
         store.init_db()
+        store.fail_interrupted_jobs()
         cleanup_task = asyncio.create_task(
             periodic_cleanup_loop(
                 temp_scan_dir=cfg.TEMP_SCAN_DIR,
@@ -170,7 +171,7 @@ def create_app(
     @application.get("/health")
     def health() -> dict:
         tools = {name: shutil.which(name) is not None for name in ("git", "gitleaks", "trufflehog", "semgrep", "trivy", "sonar-scanner", "docker")}
-        return {"status": "ok", "tools": tools}
+        return {"status": "ok", "active_scans": store.count_active_jobs(), "tools": tools}
 
     @application.get("/api/v1/scans")
     def list_scans(limit: int = 20) -> list[ScanJob]:

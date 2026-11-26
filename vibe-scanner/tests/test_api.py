@@ -27,7 +27,9 @@ def test_api_scan_lifecycle_and_health(tmp_path: Path, monkeypatch: pytest.Monke
         assert home.status_code == 200
         assert "Vibe-Audit Kit" in home.text
         assert "rescanRepo(" in home.text
-        assert client.get("/health").status_code == 200
+        health = client.get("/health")
+        assert health.status_code == 200
+        assert "active_scans" in health.json()
         resp = client.post("/api/v1/scans", json={"repo_url": "https://github.com/org/repo"})
         assert resp.status_code == 202
         scan_id = resp.json()["scan_id"]
@@ -47,7 +49,9 @@ def test_api_basic_auth_protects_dashboard_and_api(tmp_path: Path) -> None:
     )
     app = create_app(settings)
     with TestClient(app) as client:
-        assert client.get("/health").status_code == 200
+        health = client.get("/health")
+        assert health.status_code == 200
+        assert "active_scans" in health.json()
         assert client.get("/").status_code == 401
         assert client.get("/api/v1/scans").status_code == 401
         assert client.get("/", auth=("admin", "wrong")).status_code == 401

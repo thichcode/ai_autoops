@@ -1,6 +1,6 @@
 import sqlite3
 from pathlib import Path
-from app.models import ScanJob
+from app.models import ScanJob, ScanStatus
 
 
 class ScanStore:
@@ -63,3 +63,19 @@ class ScanStore:
                 (limit,),
             ).fetchall()
         return [ScanJob.model_validate_json(r[0]) for r in rows]
+
+    def count_active_jobs(self) -> int:
+        """Count jobs currently in queued or running state."""
+        return sum(1 for j in self.list_jobs(limit=200) if j.status in (ScanStatus.QUEUED, ScanStatus.RUNNING))
+
+    def fail_interrupted_jobs(self) -> int:
+        """Mark any leftover queued/running jobs from a previous crash/restart as failed."""
+        count = 0
+        for job in self.list_jobs(limit=200):
+            if job.status in (ScanStatus.QUEUED, ScanStatus.RUNNING):
+                job.status = ScanStatus.FAILED
+                job.stage = "failed"
+                job.error = "Interrupted by server restart"
+                self.update_job(job)
+                count += 1
+        return count

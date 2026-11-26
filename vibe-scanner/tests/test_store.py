@@ -41,3 +41,10 @@ def test_store_crud_and_findings_roundtrip(tmp_path: Path) -> None:
     jobs = store.list_jobs(limit=10)
     assert len(jobs) == 1
     assert jobs[0].scan_id == "scan-123"
+
+    store.create_job(ScanJob(scan_id="scan-running", repo_url="https://github.com/a/b", status=ScanStatus.RUNNING))
+    assert store.count_active_jobs() == 1
+    assert store.fail_interrupted_jobs() == 1
+    assert store.count_active_jobs() == 0
+    interrupted = store.get_job("scan-running")
+    assert interrupted is not None and interrupted.status == ScanStatus.FAILED
