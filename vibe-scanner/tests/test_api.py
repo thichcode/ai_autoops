@@ -26,6 +26,7 @@ def test_api_scan_lifecycle_and_health(tmp_path: Path, monkeypatch: pytest.Monke
         home = client.get("/")
         assert home.status_code == 200
         assert "Vibe-Audit Kit" in home.text
+        assert "rescanRepo(" in home.text
         assert client.get("/health").status_code == 200
         resp = client.post("/api/v1/scans", json={"repo_url": "https://github.com/org/repo"})
         assert resp.status_code == 202
