@@ -15,6 +15,17 @@ _ENV_ASSIGN_RE = re.compile(
 )
 _SRC_REF_RE = re.compile(r"\b((?:NEXT_PUBLIC_|VITE_|REACT_APP_)[A-Z0-9_]+)\b")
 _SKIP_DIRS = {".git", "node_modules", ".next", "dist", "build", "__pycache__", ".venv"}
+_TEST_DIR_PARTS = {"test", "tests", "__tests__", "e2e", "fixtures", "mocks", "testdata"}
+_TEST_FILE_RE = re.compile(r"(?:^test_|_test\.[^.]+$|\.test\.[^.]+$|\.spec\.[^.]+$)", re.IGNORECASE)
+
+
+def _is_test_path(file_path: str) -> bool:
+    norm = file_path.replace("\\", "/")
+    parts = [p.lower() for p in norm.split("/") if p]
+    if any(p in _TEST_DIR_PARTS for p in parts[:-1]):
+        return True
+    filename = parts[-1] if parts else ""
+    return bool(_TEST_FILE_RE.search(filename))
 
 
 def mask_secret(value: str) -> str:
@@ -45,6 +56,8 @@ def _scan_frontend_exposures(repo_path: Path) -> list[Finding]:
             continue
 
         rel_path = str(path.relative_to(repo_path))
+        if _is_test_path(rel_path):
+            continue
         if path.name.startswith(".env"):
             for match in _ENV_ASSIGN_RE.finditer(text):
                 var_name, raw_val = match.group(1), match.group(2)
@@ -95,6 +108,9 @@ def _parse_gitleaks(stdout: str, warnings: list[str]) -> list[Finding]:
 
     findings: list[Finding] = []
     for item in items:
+        file_path = str(item.get("File", ""))
+        if _is_test_path(file_path):
+            continue
         secret = str(item.get("Secret", ""))
         rule_id = item.get("RuleID", "secret")
         commit = str(item.get("Commit", ""))[:7]
@@ -103,7 +119,7 @@ def _parse_gitleaks(stdout: str, warnings: list[str]) -> list[Finding]:
                 layer="secrets",
                 severity=Severity.CRITICAL,
                 title=f"Git history secret ({rule_id})",
-                file_path=str(item.get("File", "")),
+                file_path=file_path,
                 line=item.get("StartLine"),
                 evidence=f"{mask_secret(secret)} (commit {commit})" if commit else mask_secret(secret),
                 remediation="Revoke and rotate the exposed credential, then purge it from git history.",
@@ -129,12 +145,15 @@ def _parse_trufflehog(stdout: str, warnings: list[str]) -> list[Finding]:
         if detector == "URI" and (not verified or "@" not in raw):
             continue
         git_meta = item.get("SourceMetadata", {}).get("Data", {}).get("Git", {})
+        file_path = str(git_meta.get("file", ""))
+        if not verified and _is_test_path(file_path):
+            continue
         findings.append(
             Finding(
                 layer="secrets",
                 severity=Severity.CRITICAL if verified else Severity.HIGH,
                 title=f"TruffleHog secret ({detector})",
-                file_path=str(git_meta.get("file", "")),
+                file_path=file_path,
                 line=git_meta.get("line"),
                 evidence=mask_secret(raw),
                 remediation="Revoke and rotate the exposed credential immediately.",

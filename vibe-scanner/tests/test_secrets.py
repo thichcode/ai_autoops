@@ -43,6 +43,13 @@ def test_scan_secrets_detects_frontend_env_leak_and_parses_tools(
             "SourceMetadata": {"Data": {"Git": {"file": "app.py", "line": 53}}},
         })
         + "\n"
+        + json.dumps({
+            "DetectorName": "Postgres",
+            "Verified": False,
+            "Raw": "postgres://user:dummy@localhost:5432/testdb",
+            "SourceMetadata": {"Data": {"Git": {"file": "backend/e2e/secret_redactor_test.go", "line": 47}}},
+        })
+        + "\n"
     )
 
     async def fake_run_cmd(cmd: list[str], timeout: int) -> tuple[int, str, str]:
@@ -62,3 +69,4 @@ def test_scan_secrets_detects_frontend_env_leak_and_parses_tools(
     assert any(f.layer == "secrets" and "ghp_...ghij" in f.evidence for f in findings)
     assert any(f.layer == "secrets" and "sk-l...dcba" in f.evidence for f in findings)
     assert not any("URI" in f.title for f in findings)
+    assert not any("secret_redactor_test.go" in f.file_path for f in findings)
