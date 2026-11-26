@@ -1,6 +1,8 @@
 import asyncio
 import json
+import os
 import re
+import tempfile
 from pathlib import Path
 from app.models import Finding, Severity
 from app.scanners.runner import run_command as _run_command
@@ -144,24 +146,41 @@ def _parse_trufflehog(stdout: str, warnings: list[str]) -> list[Finding]:
 async def scan_secrets(repo_path: Path, timeout: int = 180) -> tuple[list[Finding], list[str]]:
     """Run Gitleaks, TruffleHog, and frontend env exposure checks."""
     warnings: list[str] = []
-    gitleaks_cmd = ["gitleaks", "detect", "--source", str(repo_path), "--report-format", "json", "--report-path", "-"]
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf:
+        gl_report_path = Path(tf.name)
+
+    gitleaks_cmd = [
+        "gitleaks",
+        "detect",
+        "--source",
+        str(repo_path),
+        "--report-format",
+        "json",
+        "--report-path",
+        str(gl_report_path),
+    ]
     trufflehog_cmd = ["trufflehog", "git", f"file://{repo_path}", "--json", "--no-update"]
 
-    (gl_rc, gl_out, gl_err), (th_rc, th_out, th_err) = await asyncio.gather(
-        _run_command(gitleaks_cmd, timeout),
-        _run_command(trufflehog_cmd, timeout),
-    )
+    try:
+        (gl_rc, gl_out, gl_err), (th_rc, th_out, th_err) = await asyncio.gather(
+            _run_command(gitleaks_cmd, timeout),
+            _run_command(trufflehog_cmd, timeout),
+        )
 
-    findings = _scan_frontend_exposures(repo_path)
+        findings = _scan_frontend_exposures(repo_path)
 
-    if gl_rc in (0, 1):
-        findings.extend(_parse_gitleaks(gl_out, warnings))
-    else:
-        warnings.append(f"gitleaks failed (exit {gl_rc}): {gl_err.strip()[:200]}")
+        if gl_rc in (0, 1):
+            report_text = gl_report_path.read_text(encoding="utf-8", errors="ignore") if gl_report_path.is_file() else ""
+            findings.extend(_parse_gitleaks(report_text or gl_out, warnings))
+        else:
+            warnings.append(f"gitleaks failed (exit {gl_rc}): {gl_err.strip()[:200]}")
 
-    if th_rc in (0, 183):
-        findings.extend(_parse_trufflehog(th_out, warnings))
-    else:
-        warnings.append(f"trufflehog failed (exit {th_rc}): {th_err.strip()[:200]}")
+        if th_rc in (0, 183):
+            findings.extend(_parse_trufflehog(th_out, warnings))
+        else:
+            warnings.append(f"trufflehog failed (exit {th_rc}): {th_err.strip()[:200]}")
 
-    return findings, warnings
+        return findings, warnings
+    finally:
+        if gl_report_path.exists():
+            os.unlink(gl_report_path)
