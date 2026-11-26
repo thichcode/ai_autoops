@@ -25,7 +25,7 @@ RUN curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib
 # Install SonarScanner CLI (optional, used when SONAR_HOST_URL is set)
 RUN ARCH=$(dpkg --print-architecture) \
     && SQ_ARCH=$([ "$ARCH" = "arm64" ] && echo "aarch64" || echo "x64") \
-    && apt-get update && apt-get install -y --no-install-recommends unzip openjdk-17-jre-headless \
+    && apt-get update && apt-get install -y --no-install-recommends unzip openjdk-21-jre-headless \
     && curl -sSfL "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-6.2.1.4610-linux-${SQ_ARCH}.zip" -o /tmp/sonar.zip \
     && unzip -q /tmp/sonar.zip -d /opt \
     && ln -s "/opt/sonar-scanner-6.2.1.4610-linux-${SQ_ARCH}/bin/sonar-scanner" /usr/local/bin/sonar-scanner \
