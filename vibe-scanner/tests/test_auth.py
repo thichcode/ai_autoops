@@ -69,3 +69,33 @@ def test_telegram_otp_login_flow(tmp_path: Path) -> None:
 
         assert client.post("/api/v1/auth/logout").status_code == 200
         assert client.get("/api/v1/scans").status_code == 401
+
+
+def test_login_page_and_request_otp_enforce_turnstile(tmp_path: Path) -> None:
+    def fake_tg(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"ok": True})
+
+    def fake_ts(request: httpx.Request) -> httpx.Response:
+        ok = "response=good-ts" in request.content.decode("utf-8")
+        return httpx.Response(200, json={"success": ok})
+
+    settings = Settings(
+        DATA_DIR=tmp_path / "data",
+        TEMP_SCAN_DIR=tmp_path / "tmp",
+        TELEGRAM_BOT_TOKEN="123:ABC",
+        TELEGRAM_CHAT_ID="999999",
+        SESSION_SECRET="test-session-secret",
+        TURNSTILE_SITE_KEY="1x00000000000000000000AA",
+        TURNSTILE_SECRET_KEY="1x0000000000000000000000000000000AA",
+    )
+    app = create_app(
+        settings,
+        turnstile_transport=httpx.MockTransport(fake_ts),
+        telegram_transport=httpx.MockTransport(fake_tg),
+    )
+    with TestClient(app) as client:
+        login_html = client.get("/login").text
+        assert "cf-turnstile" in login_html
+        assert client.post("/api/v1/auth/request-otp").status_code == 403
+        assert client.post("/api/v1/auth/request-otp", json={"turnstile_token": "bad"}).status_code == 403
+        assert client.post("/api/v1/auth/request-otp", json={"turnstile_token": "good-ts"}).status_code == 200

@@ -8,7 +8,7 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 import httpx
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
+from fastapi import Body, BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from pydantic import BaseModel
@@ -19,6 +19,10 @@ from app.git_utils import UnsafeRepoURLError, validate_repo_url
 from app.models import ScanJob, ScanRequest, ScanStatus
 from app.orchestrator import run_scan_job
 from app.store import ScanStore
+
+
+class OTPRequestPayload(BaseModel):
+    turnstile_token: str | None = None
 
 
 class OTPVerifyRequest(BaseModel):
@@ -99,16 +103,30 @@ def create_app(
         async with semaphore:
             await run_scan_job(scan_id, repo_url, git_token, store, cfg)
 
+    async def _verify_turnstile(token: str | None, client_ip: str) -> None:
+        if not cfg.TURNSTILE_SECRET_KEY:
+            return
+        if not token:
+            raise HTTPException(status_code=403, detail="Turnstile verification required")
+        async with httpx.AsyncClient(timeout=10.0, transport=turnstile_transport) as client:
+            verify_resp = await client.post(
+                "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+                data={"secret": cfg.TURNSTILE_SECRET_KEY, "response": token, "remoteip": client_ip},
+            )
+        if verify_resp.status_code != 200 or not verify_resp.json().get("success"):
+            raise HTTPException(status_code=403, detail="Turnstile verification failed")
+
     @application.get("/login", response_class=HTMLResponse)
     def login_page() -> HTMLResponse:
-        html = jinja_env.get_template("login.html").render()
+        html = jinja_env.get_template("login.html").render(turnstile_site_key=cfg.TURNSTILE_SITE_KEY)
         return HTMLResponse(content=html)
 
     @application.post("/api/v1/auth/request-otp")
-    async def request_otp(request: Request) -> dict:
+    async def request_otp(request: Request, payload: OTPRequestPayload | None = Body(default=None)) -> dict:
         if not otp_enabled:
             raise HTTPException(status_code=400, detail="Telegram OTP is not configured")
         client_ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "unknown")).split(",")[0].strip()
+        await _verify_turnstile(payload.turnstile_token if payload else None, client_ip)
         if not otp_manager.can_request(client_ip):
             raise HTTPException(status_code=429, detail="Quá nhiều yêu cầu OTP. Vui lòng thử lại sau 5 phút.")
         code = otp_manager.issue_otp(client_ip)
@@ -171,16 +189,7 @@ def create_app(
         if len(bucket) >= cfg.RATE_LIMIT_SCANS_PER_MINUTE:
             raise HTTPException(status_code=429, detail="Rate limit exceeded. Please wait a minute before scanning again.")
 
-        if cfg.TURNSTILE_SECRET_KEY:
-            if not req.turnstile_token:
-                raise HTTPException(status_code=403, detail="Turnstile verification required")
-            async with httpx.AsyncClient(timeout=10.0, transport=turnstile_transport) as client:
-                verify_resp = await client.post(
-                    "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-                    data={"secret": cfg.TURNSTILE_SECRET_KEY, "response": req.turnstile_token, "remoteip": client_ip},
-                )
-            if verify_resp.status_code != 200 or not verify_resp.json().get("success"):
-                raise HTTPException(status_code=403, detail="Turnstile verification failed")
+        await _verify_turnstile(req.turnstile_token, client_ip)
 
         bucket.append(now)
 
