@@ -1,0 +1,30 @@
+import os
+from functools import lru_cache
+from pathlib import Path
+from pydantic import BaseModel
+
+
+class Settings(BaseModel):
+    """Runtime configuration for the Vibe-Scanner service."""
+
+    LLM_BASE_URL: str = ""
+    LLM_API_KEY: str = ""
+    LLM_MODEL: str = "gpt-4o-mini"
+    SCAN_TOOL_TIMEOUT_SECONDS: int = 180
+    MAX_CONCURRENT_SCANS: int = 2
+    DATA_DIR: Path = Path("data")
+    TEMP_SCAN_DIR: Path = Path("/tmp/vibe-scans")
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Load settings from environment variables."""
+    return Settings(
+        LLM_BASE_URL=os.getenv("LLM_BASE_URL", ""),
+        LLM_API_KEY=os.getenv("LLM_API_KEY", ""),
+        LLM_MODEL=os.getenv("LLM_MODEL", "gpt-4o-mini"),
+        SCAN_TOOL_TIMEOUT_SECONDS=int(os.getenv("SCAN_TOOL_TIMEOUT_SECONDS", "180")),
+        MAX_CONCURRENT_SCANS=int(os.getenv("MAX_CONCURRENT_SCANS", "2")),
+        DATA_DIR=Path(os.getenv("DATA_DIR", "data")),
+        TEMP_SCAN_DIR=Path(os.getenv("TEMP_SCAN_DIR", "/tmp/vibe-scans")),
+    )

@@ -1,0 +1,56 @@
+import sqlite3
+from pathlib import Path
+from app.models import ScanJob
+
+
+class ScanStore:
+    """SQLite-backed persistence for scan jobs."""
+
+    def __init__(self, db_path: Path) -> None:
+        self.db_path = db_path
+
+    def _connect(self) -> sqlite3.Connection:
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        return sqlite3.connect(self.db_path)
+
+    def init_db(self) -> None:
+        """Create the scans table if it does not exist."""
+        with self._connect() as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS scans (
+                    scan_id TEXT PRIMARY KEY,
+                    payload TEXT NOT NULL
+                )
+                """
+            )
+            conn.commit()
+
+    def create_job(self, job: ScanJob) -> None:
+        """Insert a new scan job."""
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO scans (scan_id, payload) VALUES (?, ?)",
+                (job.scan_id, job.model_dump_json()),
+            )
+            conn.commit()
+
+    def get_job(self, scan_id: str) -> ScanJob | None:
+        """Fetch a scan job by ID, returning None if not found."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT payload FROM scans WHERE scan_id = ?",
+                (scan_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return ScanJob.model_validate_json(row[0])
+
+    def update_job(self, job: ScanJob) -> None:
+        """Persist updated scan job state."""
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE scans SET payload = ? WHERE scan_id = ?",
+                (job.model_dump_json(), job.scan_id),
+            )
+            conn.commit()
