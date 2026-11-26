@@ -22,6 +22,7 @@ class Settings(BaseModel):
     TURNSTILE_SECRET_KEY: str = ""
     RATE_LIMIT_SCANS_PER_MINUTE: int = 10
     ENABLE_IMAGE_BUILD_SCAN: bool = False
+    REPORT_RETENTION_DAYS: int = 30
 
 
 @lru_cache(maxsize=1)
@@ -43,4 +44,5 @@ def get_settings() -> Settings:
         TURNSTILE_SECRET_KEY=os.getenv("TURNSTILE_SECRET_KEY", ""),
         RATE_LIMIT_SCANS_PER_MINUTE=int(os.getenv("RATE_LIMIT_SCANS_PER_MINUTE", "10")),
         ENABLE_IMAGE_BUILD_SCAN=os.getenv("ENABLE_IMAGE_BUILD_SCAN", "false").lower() == "true",
+        REPORT_RETENTION_DAYS=int(os.getenv("REPORT_RETENTION_DAYS", "30")),
     )

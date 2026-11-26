@@ -11,6 +11,7 @@ import httpx
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from app.cleanup import periodic_cleanup_loop
 from app.config import Settings, get_settings
 from app.git_utils import UnsafeRepoURLError, validate_repo_url
 from app.models import ScanJob, ScanRequest, ScanStatus
@@ -34,7 +35,21 @@ def create_app(
     async def lifespan(_app: FastAPI):
         cfg.DATA_DIR.mkdir(parents=True, exist_ok=True)
         store.init_db()
-        yield
+        cleanup_task = asyncio.create_task(
+            periodic_cleanup_loop(
+                temp_scan_dir=cfg.TEMP_SCAN_DIR,
+                data_dir=cfg.DATA_DIR,
+                report_retention_days=cfg.REPORT_RETENTION_DAYS,
+            )
+        )
+        try:
+            yield
+        finally:
+            cleanup_task.cancel()
+            try:
+                await cleanup_task
+            except asyncio.CancelledError:
+                pass
 
     application = FastAPI(title="Vibe-Scanner (Vibe-Audit Kit Module 1)", version="1.0.0", lifespan=lifespan)
 
