@@ -28,11 +28,22 @@ def test_scan_secrets_detects_frontend_env_leak_and_parses_tools(
             "Commit": "abc1234",
         }
     ])
-    trufflehog_out = json.dumps({
-        "DetectorName": "OpenAI",
-        "Raw": "sk-live-9876543210fedcba",
-        "SourceMetadata": {"Data": {"Git": {"file": "index.js", "line": 12}}},
-    }) + "\n"
+    trufflehog_out = (
+        json.dumps({
+            "DetectorName": "OpenAI",
+            "Verified": True,
+            "Raw": "sk-live-9876543210fedcba",
+            "SourceMetadata": {"Data": {"Git": {"file": "index.js", "line": 12}}},
+        })
+        + "\n"
+        + json.dumps({
+            "DetectorName": "URI",
+            "Verified": False,
+            "Raw": "http://proxy.internal:443",
+            "SourceMetadata": {"Data": {"Git": {"file": "app.py", "line": 53}}},
+        })
+        + "\n"
+    )
 
     async def fake_run_cmd(cmd: list[str], timeout: int) -> tuple[int, str, str]:
         if cmd[0] == "gitleaks":
@@ -50,3 +61,4 @@ def test_scan_secrets_detects_frontend_env_leak_and_parses_tools(
     assert all("secret1234567890" not in f.evidence for f in findings)
     assert any(f.layer == "secrets" and "ghp_...ghij" in f.evidence for f in findings)
     assert any(f.layer == "secrets" and "sk-l...dcba" in f.evidence for f in findings)
+    assert not any("URI" in f.title for f in findings)

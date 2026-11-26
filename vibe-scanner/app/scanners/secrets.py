@@ -123,11 +123,14 @@ def _parse_trufflehog(stdout: str, warnings: list[str]) -> list[Finding]:
             continue
         raw = str(item.get("Raw", ""))
         detector = item.get("DetectorName", "Unknown")
+        verified = bool(item.get("Verified", False))
+        if detector == "URI" and (not verified or "@" not in raw):
+            continue
         git_meta = item.get("SourceMetadata", {}).get("Data", {}).get("Git", {})
         findings.append(
             Finding(
                 layer="secrets",
-                severity=Severity.CRITICAL,
+                severity=Severity.CRITICAL if verified else Severity.HIGH,
                 title=f"TruffleHog secret ({detector})",
                 file_path=str(git_meta.get("file", "")),
                 line=git_meta.get("line"),
