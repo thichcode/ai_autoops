@@ -16,6 +16,8 @@ class Settings(BaseModel):
     TEMP_SCAN_DIR: Path = Path("/tmp/vibe-scans")
     SONAR_HOST_URL: str = ""
     SONAR_TOKEN: str = ""
+    BASIC_AUTH_USER: str = ""
+    BASIC_AUTH_PASS: str = ""
 
 
 @lru_cache(maxsize=1)
@@ -31,4 +33,6 @@ def get_settings() -> Settings:
         TEMP_SCAN_DIR=Path(os.getenv("TEMP_SCAN_DIR", "/tmp/vibe-scans")),
         SONAR_HOST_URL=os.getenv("SONAR_HOST_URL", ""),
         SONAR_TOKEN=os.getenv("SONAR_TOKEN", ""),
+        BASIC_AUTH_USER=os.getenv("BASIC_AUTH_USER", ""),
+        BASIC_AUTH_PASS=os.getenv("BASIC_AUTH_PASS", ""),
     )

@@ -1,10 +1,12 @@
 import asyncio
+import base64
+import secrets
 import shutil
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import BackgroundTasks, FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from app.config import Settings, get_settings
 from app.git_utils import UnsafeRepoURLError, validate_repo_url
 from app.models import ScanJob, ScanRequest, ScanStatus
@@ -25,6 +27,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
 
     application = FastAPI(title="Vibe-Scanner (Vibe-Audit Kit Module 1)", version="1.0.0", lifespan=lifespan)
+
+    @application.middleware("http")
+    async def basic_auth_middleware(request: Request, call_next):
+        if cfg.BASIC_AUTH_USER and cfg.BASIC_AUTH_PASS and request.url.path != "/health":
+            auth = request.headers.get("Authorization", "")
+            authorized = False
+            if auth.startswith("Basic "):
+                try:
+                    decoded = base64.b64decode(auth[6:]).decode("utf-8")
+                    user, passwd = decoded.split(":", 1)
+                    authorized = secrets.compare_digest(user, cfg.BASIC_AUTH_USER) and secrets.compare_digest(
+                        passwd, cfg.BASIC_AUTH_PASS
+                    )
+                except Exception:  # noqa: BLE001
+                    authorized = False
+            if not authorized:
+                return Response(
+                    status_code=401,
+                    headers={"WWW-Authenticate": 'Basic realm="Vibe-Audit Kit"'},
+                    content="Unauthorized",
+                )
+        return await call_next(request)
 
     async def _guarded_scan(scan_id: str, repo_url: str, git_token: str | None) -> None:
         async with semaphore:

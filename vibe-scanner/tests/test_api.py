@@ -34,3 +34,19 @@ def test_api_scan_lifecycle_and_health(tmp_path: Path, monkeypatch: pytest.Monke
         assert any(item["scan_id"] == scan_id for item in listing)
         assert client.get(f"/api/v1/scans/{scan_id}/report.html").status_code == 200
         assert client.get(f"/api/v1/scans/{scan_id}/report.pdf").status_code == 200
+
+
+def test_api_basic_auth_protects_dashboard_and_api(tmp_path: Path) -> None:
+    settings = Settings(
+        DATA_DIR=tmp_path / "data",
+        TEMP_SCAN_DIR=tmp_path / "tmp",
+        BASIC_AUTH_USER="admin",
+        BASIC_AUTH_PASS="s3cret",
+    )
+    app = create_app(settings)
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200
+        assert client.get("/").status_code == 401
+        assert client.get("/api/v1/scans").status_code == 401
+        assert client.get("/", auth=("admin", "wrong")).status_code == 401
+        assert client.get("/", auth=("admin", "s3cret")).status_code == 200
