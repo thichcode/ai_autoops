@@ -1,0 +1,26 @@
+groups:
+  - name: vibe_production_alerts
+    rules:
+      - alert: ContainerDown
+        expr: absent(container_last_seen{name=~"vibe-.*"})
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Container {{ $labels.name }} bị treo hoặc ngừng chạy"
+
+      - alert: HighMemoryUsage
+        expr: (node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) / node_memory_MemTotal_bytes > 0.85
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RAM server vượt ngưỡng 85% ({{ $value | humanizePercentage }})"
+
+      - alert: HighDiskUsage
+        expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.15
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Ổ cứng còn dưới 15% dung lượng trống"

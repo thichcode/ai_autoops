@@ -1,0 +1,90 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: vibe-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      - APP_DOMAIN=${APP_DOMAIN}
+    restart: unless-stopped
+    networks:
+      - vibe_internal
+
+  app:
+    image: ${APP_IMAGE}:${APP_IMAGE_TAG:-latest}
+    container_name: vibe-app
+    env_file:
+      - .env
+    environment:
+      - OPENAI_BASE_URL=http://ai-cost-guard:4000/v1
+      - OPENAI_API_KEY=${LITELLM_MASTER_KEY}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-app}
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+    networks:
+      - vibe_internal
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: vibe-postgres
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB:-app}
+    command: >
+      postgres
+      -c shared_buffers=256MB
+      -c effective_cache_size=768MB
+      -c work_mem=4MB
+      -c max_connections=100
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - vibe_internal
+
+  redis:
+    image: redis:7-alpine
+    container_name: vibe-redis
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - vibe_internal
+
+volumes:
+  caddy_data:
+  caddy_config:
+  pg_data:
+
+networks:
+  vibe_internal:
+    name: vibe_internal
