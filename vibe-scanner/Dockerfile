@@ -20,6 +20,13 @@ RUN curl -sSfL https://raw.githubusercontent.com/trufflesecurity/trufflehog/main
 RUN curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
     | sh -s -- -b /usr/local/bin
 
+# Install SonarScanner CLI (optional, used when SONAR_HOST_URL is set)
+RUN apt-get update && apt-get install -y --no-install-recommends unzip openjdk-17-jre-headless \
+    && curl -sSfL https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-6.2.1.4610-linux-x64.zip -o /tmp/sonar.zip \
+    && unzip -q /tmp/sonar.zip -d /opt \
+    && ln -s /opt/sonar-scanner-6.2.1.4610-linux-x64/bin/sonar-scanner /usr/local/bin/sonar-scanner \
+    && rm -rf /tmp/sonar.zip /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt semgrep

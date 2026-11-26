@@ -14,6 +14,8 @@ class Settings(BaseModel):
     MAX_CONCURRENT_SCANS: int = 2
     DATA_DIR: Path = Path("data")
     TEMP_SCAN_DIR: Path = Path("/tmp/vibe-scans")
+    SONAR_HOST_URL: str = ""
+    SONAR_TOKEN: str = ""
 
 
 @lru_cache(maxsize=1)
@@ -27,4 +29,6 @@ def get_settings() -> Settings:
         MAX_CONCURRENT_SCANS=int(os.getenv("MAX_CONCURRENT_SCANS", "2")),
         DATA_DIR=Path(os.getenv("DATA_DIR", "data")),
         TEMP_SCAN_DIR=Path(os.getenv("TEMP_SCAN_DIR", "/tmp/vibe-scans")),
+        SONAR_HOST_URL=os.getenv("SONAR_HOST_URL", ""),
+        SONAR_TOKEN=os.getenv("SONAR_TOKEN", ""),
     )

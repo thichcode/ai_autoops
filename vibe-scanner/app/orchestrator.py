@@ -9,6 +9,7 @@ from app.report import render_report_html, render_report_pdf
 from app.scanners.baas_probe import probe_baas
 from app.scanners.sast_deps import scan_sast_and_deps
 from app.scanners.secrets import scan_secrets
+from app.scanners.sonar import scan_sonar
 from app.store import ScanStore
 
 
@@ -40,13 +41,20 @@ async def run_scan_job(
         job.stage = "scanning"
         store.update_job(job)
 
-        (sec_f, sec_w), (sast_f, sast_w), (baas_f, baas_w) = await asyncio.gather(
+        (sec_f, sec_w), (sast_f, sast_w), (baas_f, baas_w), (sonar_f, sonar_w) = await asyncio.gather(
             scan_secrets(repo_dir, timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS),
             scan_sast_and_deps(repo_dir, timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS),
             probe_baas(repo_dir),
+            scan_sonar(
+                repo_dir,
+                scan_id=scan_id,
+                sonar_host_url=settings.SONAR_HOST_URL,
+                sonar_token=settings.SONAR_TOKEN,
+                timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS,
+            ),
         )
-        job.findings = [*sec_f, *sast_f, *baas_f]
-        job.warnings.extend([*sec_w, *sast_w, *baas_w])
+        job.findings = [*sec_f, *sast_f, *baas_f, *sonar_f]
+        job.warnings.extend([*sec_w, *sast_w, *baas_w, *sonar_w])
 
         job.stage = "summarizing"
         store.update_job(job)
