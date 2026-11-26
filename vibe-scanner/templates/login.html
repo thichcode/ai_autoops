@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đăng nhập — Vibe-Audit Kit</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --border: #263248;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top right, #172554 0%, var(--bg) 50%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .box {
+      width: 100%;
+      max-width: 400px;
+      background: rgba(17, 24, 39, 0.95);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    h1 { margin: 0 0 6px; font-size: 20px; }
+    p { margin: 0 0 20px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 18px;
+      letter-spacing: 0.25em;
+      text-align: center;
+      margin-bottom: 14px;
+      outline: none;
+    }
+    input:focus { border-color: var(--accent); }
+    button {
+      width: 100%;
+      padding: 11px 16px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-hover));
+      color: #082f49;
+    }
+    .btn-secondary {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .msg { font-size: 13px; margin-top: 12px; padding: 10px; border-radius: 8px; display: none; }
+    .msg.ok { display: block; background: rgba(34, 197, 94, 0.12); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35); }
+    .msg.err { display: block; background: rgba(239, 68, 68, 0.12); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Vibe-Audit Kit</h1>
+    <p>Xác thực bằng mã OTP 6 số gửi qua Telegram Admin để truy cập hệ thống kiểm toán.</p>
+
+    <button id="send-btn" class="btn-secondary" type="button">Gửi mã OTP về Telegram</button>
+
+    <form id="otp-form">
+      <label for="otp-code">Mã OTP (6 chữ số)</label>
+      <input id="otp-code" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="••••••" />
+      <button id="verify-btn" class="btn-primary" type="submit">Đăng nhập</button>
+    </form>
+
+    <div id="status-msg" class="msg"></div>
+  </div>
+
+  <script>
+    const msgEl = document.getElementById("status-msg");
+    function showMsg(text, ok) {
+      msgEl.textContent = text;
+      msgEl.className = "msg " + (ok ? "ok" : "err");
+    }
+
+    document.getElementById("send-btn").addEventListener("click", async () => {
+      const btn = document.getElementById("send-btn");
+      btn.disabled = true;
+      btn.textContent = "Đang gửi...";
+      try {
+        const res = await fetch("/api/v1/auth/request-otp", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Không gửi được OTP");
+        showMsg("Đã gửi mã OTP 6 số về Telegram. Vui lòng kiểm tra tin nhắn.", true);
+        document.getElementById("otp-code").focus();
+      } catch (err) {
+        showMsg(err.message, false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Gửi lại mã OTP";
+      }
+    });
+
+    document.getElementById("otp-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("verify-btn");
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/v1/auth/verify-otp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: document.getElementById("otp-code").value.trim() }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Mã OTP không hợp lệ");
+        window.location.href = "/";
+      } catch (err) {
+        showMsg(err.message, false);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

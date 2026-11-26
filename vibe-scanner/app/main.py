@@ -9,8 +9,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 import httpx
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from pydantic import BaseModel
+from app.auth import OTPManager, load_or_create_secret, send_telegram_otp, sign_session, verify_session
 from app.cleanup import periodic_cleanup_loop
 from app.config import Settings, get_settings
 from app.git_utils import UnsafeRepoURLError, validate_repo_url
@@ -19,15 +21,23 @@ from app.orchestrator import run_scan_job
 from app.store import ScanStore
 
 
+class OTPVerifyRequest(BaseModel):
+    code: str
+
+
 def create_app(
     settings: Settings | None = None,
     turnstile_transport: httpx.AsyncBaseTransport | None = None,
+    telegram_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     """Create and configure the Vibe-Scanner FastAPI application."""
     cfg = settings or get_settings()
     store = ScanStore(cfg.DATA_DIR / "scans.db")
     semaphore = asyncio.Semaphore(cfg.MAX_CONCURRENT_SCANS)
     rate_buckets: dict[str, deque[float]] = defaultdict(deque)
+    otp_manager = OTPManager()
+    session_secret = load_or_create_secret(cfg.DATA_DIR, cfg.SESSION_SECRET)
+    otp_enabled = bool(cfg.TELEGRAM_BOT_TOKEN and cfg.TELEGRAM_CHAT_ID)
     templates_dir = Path(__file__).resolve().parent.parent / "templates"
     jinja_env = Environment(loader=FileSystemLoader(str(templates_dir)), autoescape=select_autoescape(["html", "xml"]))
 
@@ -54,8 +64,18 @@ def create_app(
     application = FastAPI(title="Vibe-Scanner (Vibe-Audit Kit Module 1)", version="1.0.0", lifespan=lifespan)
 
     @application.middleware("http")
-    async def basic_auth_middleware(request: Request, call_next):
-        if cfg.BASIC_AUTH_USER and cfg.BASIC_AUTH_PASS and request.url.path != "/health":
+    async def auth_middleware(request: Request, call_next):
+        public_paths = {"/health", "/login", "/api/v1/auth/request-otp", "/api/v1/auth/verify-otp", "/api/v1/auth/logout"}
+        if request.url.path in public_paths:
+            return await call_next(request)
+
+        if otp_enabled:
+            cookie = request.cookies.get("vibe_session", "")
+            if not verify_session(session_secret, cookie):
+                if request.url.path == "/" or "text/html" in request.headers.get("accept", ""):
+                    return RedirectResponse(url="/login", status_code=302)
+                return Response(status_code=401, content="Unauthorized")
+        elif cfg.BASIC_AUTH_USER and cfg.BASIC_AUTH_PASS:
             auth = request.headers.get("Authorization", "")
             authorized = False
             if auth.startswith("Basic "):
@@ -79,9 +99,57 @@ def create_app(
         async with semaphore:
             await run_scan_job(scan_id, repo_url, git_token, store, cfg)
 
+    @application.get("/login", response_class=HTMLResponse)
+    def login_page() -> HTMLResponse:
+        html = jinja_env.get_template("login.html").render()
+        return HTMLResponse(content=html)
+
+    @application.post("/api/v1/auth/request-otp")
+    async def request_otp(request: Request) -> dict:
+        if not otp_enabled:
+            raise HTTPException(status_code=400, detail="Telegram OTP is not configured")
+        client_ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "unknown")).split(",")[0].strip()
+        if not otp_manager.can_request(client_ip):
+            raise HTTPException(status_code=429, detail="Quá nhiều yêu cầu OTP. Vui lòng thử lại sau 5 phút.")
+        code = otp_manager.issue_otp(client_ip)
+        await send_telegram_otp(
+            cfg.TELEGRAM_BOT_TOKEN,
+            cfg.TELEGRAM_CHAT_ID,
+            code,
+            client_ip,
+            http_transport=telegram_transport,
+        )
+        return {"ok": True}
+
+    @application.post("/api/v1/auth/verify-otp")
+    def verify_otp(payload: OTPVerifyRequest, request: Request, response: Response) -> dict:
+        if not otp_enabled:
+            raise HTTPException(status_code=400, detail="Telegram OTP is not configured")
+        if not otp_manager.verify_otp(payload.code):
+            raise HTTPException(status_code=401, detail="Mã OTP không đúng hoặc đã hết hạn")
+        token = sign_session(session_secret, "admin", ttl_seconds=cfg.SESSION_TTL_SECONDS)
+        is_https = request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https"
+        response.set_cookie(
+            key="vibe_session",
+            value=token,
+            max_age=cfg.SESSION_TTL_SECONDS,
+            httponly=True,
+            samesite="lax",
+            secure=is_https,
+        )
+        return {"ok": True}
+
+    @application.post("/api/v1/auth/logout")
+    def logout(response: Response) -> dict:
+        response.delete_cookie("vibe_session")
+        return {"ok": True}
+
     @application.get("/", response_class=HTMLResponse)
     def dashboard() -> HTMLResponse:
-        html = jinja_env.get_template("index.html").render(turnstile_site_key=cfg.TURNSTILE_SITE_KEY)
+        html = jinja_env.get_template("index.html").render(
+            turnstile_site_key=cfg.TURNSTILE_SITE_KEY,
+            otp_enabled=otp_enabled,
+        )
         return HTMLResponse(content=html)
 
     @application.get("/health")
