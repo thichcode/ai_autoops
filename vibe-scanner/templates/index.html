@@ -174,12 +174,6 @@
             </div>
           </div>
           <button id="submit-btn" type="submit">Quét &amp; Xuất Báo Cáo Ngay</button>
-          {% if turnstile_site_key %}
-          <div style="margin-top:12px;display:flex;justify-content:center;">
-            <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-theme="dark"></div>
-          </div>
-          <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
-          {% endif %}
         </form>
         <div id="form-error" class="error-box" style="display:none;"></div>
       </section>
@@ -232,7 +226,6 @@
 
   <script>
     const STAGES = ["queued", "cloning", "scanning", "summarizing", "rendering", "completed"];
-    const TURNSTILE_ENABLED = {{ "true" if turnstile_site_key else "false" }};
     let pollTimer = null;
 
     async function loadHealth() {
@@ -339,12 +332,10 @@
       btn.disabled = true;
       btn.textContent = "Đang khởi tạo...";
       try {
-        const tsInput = document.querySelector('input[name="cf-turnstile-response"]');
         const payload = {
           repo_url: repoUrl,
           client_name: clientName || null,
           git_token: gitToken || null,
-          turnstile_token: tsInput ? tsInput.value : null,
         };
         const res = await fetch("/api/v1/scans", {
           method: "POST",
@@ -354,7 +345,6 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Không thể khởi tạo scan");
         document.getElementById("git_token").value = "";
-        if (window.turnstile) window.turnstile.reset();
         await loadHistory();
         await watchScan(data.scan_id);
       } catch (err) {
@@ -369,16 +359,7 @@
     async function rescanRepo(repoUrl, clientName) {
       document.getElementById("repo_url").value = repoUrl;
       document.getElementById("client_name").value = clientName || "";
-      const tsInput = document.querySelector('input[name="cf-turnstile-response"]');
-      const hasToken = tsInput && tsInput.value;
-      if (!TURNSTILE_ENABLED || hasToken) {
-        await startScan(repoUrl, clientName, null);
-      } else {
-        const errBox = document.getElementById("form-error");
-        errBox.textContent = "Đã điền sẵn repo. Vui lòng xác nhận Turnstile rồi bấm 'Quét & Xuất Báo Cáo Ngay' để rescan.";
-        errBox.style.display = "block";
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }
+      await startScan(repoUrl, clientName, null);
     }
 
     document.getElementById("scan-form").addEventListener("submit", async (e) => {

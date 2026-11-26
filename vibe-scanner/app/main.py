@@ -164,10 +164,7 @@ def create_app(
 
     @application.get("/", response_class=HTMLResponse)
     def dashboard() -> HTMLResponse:
-        html = jinja_env.get_template("index.html").render(
-            turnstile_site_key=cfg.TURNSTILE_SITE_KEY,
-            otp_enabled=otp_enabled,
-        )
+        html = jinja_env.get_template("index.html").render(otp_enabled=otp_enabled)
         return HTMLResponse(content=html)
 
     @application.get("/health")
@@ -188,8 +185,6 @@ def create_app(
             bucket.popleft()
         if len(bucket) >= cfg.RATE_LIMIT_SCANS_PER_MINUTE:
             raise HTTPException(status_code=429, detail="Rate limit exceeded. Please wait a minute before scanning again.")
-
-        await _verify_turnstile(req.turnstile_token, client_ip)
 
         bucket.append(now)
 
