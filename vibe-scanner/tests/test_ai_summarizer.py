@@ -4,7 +4,7 @@ from pathlib import Path
 import httpx
 from app.ai_summarizer import summarize_findings
 from app.config import Settings
-from app.models import Finding, ScanJob, ScanStatus, Severity
+from app.models import Finding, ScanJob, ScanStatus, Severity, ToolStatus
 from app.report import render_report_html
 
 
@@ -50,7 +50,17 @@ def test_summarizer_calls_llm_and_falls_back_on_error() -> None:
 
 
 def test_render_report_html() -> None:
-    job = ScanJob(scan_id="s1", repo_url="https://github.com/org/app", status=ScanStatus.COMPLETED)
+    job = ScanJob(
+        scan_id="s1",
+        repo_url="https://github.com/org/app",
+        status=ScanStatus.COMPLETED,
+        tool_statuses=[
+            ToolStatus(name="Gitleaks", status="pass", findings_count=1),
+            ToolStatus(name="Semgrep", status="failed", findings_count=0, detail="timed out"),
+        ],
+    )
     html = render_report_html(job)
     assert "Vibe-Audit Kit" in html
     assert "https://github.com/org/app" in html
+    assert "Gitleaks" in html and "PASS" in html.upper()
+    assert "Semgrep" in html and "FAILED" in html.upper()

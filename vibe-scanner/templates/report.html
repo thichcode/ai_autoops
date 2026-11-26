@@ -16,6 +16,9 @@
     th, td { border: 1px solid #d1d5db; padding: 8px; text-align: left; vertical-align: top; }
     th { background: #f9fafb; }
     .badge { padding: 2px 6px; border-radius: 4px; color: #fff; font-size: 11px; text-transform: uppercase; }
+    .status-pass { background: #16a34a; }
+    .status-failed { background: #dc2626; }
+    .status-skipped { background: #6b7280; }
   </style>
 </head>
 <body>
@@ -40,7 +43,26 @@
   <ul>{% for s in job.summary.recommended_next_steps %}<li>{{ s }}</li>{% endfor %}</ul>
   {% endif %}
 
-  <h2>2. Chi tiết Phát hiện Kỹ thuật ({{ job.findings | length }})</h2>
+  {% if job.tool_statuses %}
+  <h2>2. Trạng thái Công cụ Quét (Scan Coverage)</h2>
+  <table>
+    <thead>
+      <tr><th>Công cụ</th><th>Trạng thái</th><th>Số phát hiện</th><th>Ghi chú</th></tr>
+    </thead>
+    <tbody>
+      {% for t in job.tool_statuses %}
+      <tr>
+        <td><strong>{{ t.name }}</strong></td>
+        <td><span class="badge status-{{ t.status }}">{{ t.status }}</span></td>
+        <td>{{ t.findings_count }}</td>
+        <td>{{ t.detail }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <h2>3. Chi tiết Phát hiện Kỹ thuật ({{ job.findings | length }})</h2>
   <table>
     <thead>
       <tr><th>Mức độ</th><th>Lớp</th><th>Tiêu đề</th><th>Vị trí</th><th>Bằng chứng (đã che)</th></tr>

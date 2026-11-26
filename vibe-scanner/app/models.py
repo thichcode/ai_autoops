@@ -52,6 +52,15 @@ class ScanRequest(BaseModel):
     turnstile_token: str | None = None
 
 
+class ToolStatus(BaseModel):
+    """Execution status of an individual scanner tool in the audit."""
+
+    name: str
+    status: str  # "pass" | "failed" | "skipped"
+    findings_count: int = 0
+    detail: str = ""
+
+
 class ScanJob(BaseModel):
     """Persistent scan job state and results."""
 
@@ -63,5 +72,6 @@ class ScanJob(BaseModel):
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     findings: list[Finding] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    tool_statuses: list[ToolStatus] = Field(default_factory=list)
     summary: AuditSummary | None = None
     error: str | None = None
