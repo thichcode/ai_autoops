@@ -102,7 +102,7 @@ async def send_telegram_otp(
     targets = [c.strip() for c in chat_ids.split(",") if c.strip()]
     if not targets:
         raise RuntimeError("No TELEGRAM_CHAT_ID configured")
-    text = f"🔐 Vibe-Audit Kit OTP: {code}\nHiệu lực: 5 phút | IP: {client_ip}"
+    text = f"🔐 Vibe-Audit Kit OTP: {code}\nValid: 5 mins | IP: {client_ip}"
     async with httpx.AsyncClient(timeout=10.0, transport=http_transport) as client:
         for chat_id in targets:
             resp = await client.post(

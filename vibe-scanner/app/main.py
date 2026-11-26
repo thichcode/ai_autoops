@@ -128,7 +128,7 @@ def create_app(
         client_ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "unknown")).split(",")[0].strip()
         await _verify_turnstile(payload.turnstile_token if payload else None, client_ip)
         if not otp_manager.can_request(client_ip):
-            raise HTTPException(status_code=429, detail="Quá nhiều yêu cầu OTP. Vui lòng thử lại sau 5 phút.")
+            raise HTTPException(status_code=429, detail="Too many OTP requests. Please wait 5 minutes.")
         code = otp_manager.issue_otp(client_ip)
         await send_telegram_otp(
             cfg.TELEGRAM_BOT_TOKEN,
@@ -144,7 +144,7 @@ def create_app(
         if not otp_enabled:
             raise HTTPException(status_code=400, detail="Telegram OTP is not configured")
         if not otp_manager.verify_otp(payload.code):
-            raise HTTPException(status_code=401, detail="Mã OTP không đúng hoặc đã hết hạn")
+            raise HTTPException(status_code=401, detail="Invalid or expired OTP code")
         token = sign_session(session_secret, "admin", ttl_seconds=cfg.SESSION_TTL_SECONDS)
         is_https = request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https"
         response.set_cookie(

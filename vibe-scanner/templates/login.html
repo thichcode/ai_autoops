@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Đăng nhập — Vibe-Audit Kit</title>
+  <title>Sign In — Vibe-Audit Kit</title>
   <style>
     :root {
       --bg: #0b1120;
@@ -81,9 +81,9 @@
 <body>
   <div class="box">
     <h1>Vibe-Audit Kit</h1>
-    <p>Xác thực bằng mã OTP 6 số gửi qua Telegram Admin để truy cập hệ thống kiểm toán.</p>
+    <p>Verify with a 6-digit OTP code sent to the Admin Telegram to access the security console.</p>
 
-    <button id="send-btn" class="btn-secondary" type="button">Gửi mã OTP về Telegram</button>
+    <button id="send-btn" class="btn-secondary" type="button">Send OTP to Telegram</button>
     {% if turnstile_site_key %}
     <div style="margin:-6px 0 16px;display:flex;justify-content:center;">
       <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-theme="dark"></div>
@@ -92,9 +92,9 @@
     {% endif %}
 
     <form id="otp-form">
-      <label for="otp-code">Mã OTP (6 chữ số)</label>
+      <label for="otp-code">6-Digit OTP Code</label>
       <input id="otp-code" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="••••••" />
-      <button id="verify-btn" class="btn-primary" type="submit">Đăng nhập</button>
+      <button id="verify-btn" class="btn-primary" type="submit">Sign In</button>
     </form>
 
     <div id="status-msg" class="msg"></div>
@@ -110,7 +110,7 @@
     document.getElementById("send-btn").addEventListener("click", async () => {
       const btn = document.getElementById("send-btn");
       btn.disabled = true;
-      btn.textContent = "Đang gửi...";
+      btn.textContent = "Sending...";
       try {
         const tsInput = document.querySelector('input[name="cf-turnstile-response"]');
         const res = await fetch("/api/v1/auth/request-otp", {
@@ -119,15 +119,15 @@
           body: JSON.stringify({ turnstile_token: tsInput ? tsInput.value : null }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Không gửi được OTP");
+        if (!res.ok) throw new Error(data.detail || "Failed to send OTP");
         if (window.turnstile) window.turnstile.reset();
-        showMsg("Đã gửi mã OTP 6 số về Telegram. Vui lòng kiểm tra tin nhắn.", true);
+        showMsg("6-digit OTP sent to Telegram. Please check your messages.", true);
         document.getElementById("otp-code").focus();
       } catch (err) {
         showMsg(err.message, false);
       } finally {
         btn.disabled = false;
-        btn.textContent = "Gửi lại mã OTP";
+        btn.textContent = "Resend OTP";
       }
     });
 
@@ -142,7 +142,7 @@
           body: JSON.stringify({ code: document.getElementById("otp-code").value.trim() }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Mã OTP không hợp lệ");
+        if (!res.ok) throw new Error(data.detail || "Invalid OTP code");
         window.location.href = "/";
       } catch (err) {
         showMsg(err.message, false);

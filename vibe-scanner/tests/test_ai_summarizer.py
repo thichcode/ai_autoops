@@ -29,9 +29,9 @@ def test_summarizer_calls_llm_and_falls_back_on_error() -> None:
             "choices": [{
                 "message": {
                     "content": json.dumps({
-                        "executive_summary": "Phát hiện 1 lỗ hổng nghiêm trọng.",
-                        "business_risks": ["Kẻ tấn công có thể rút cạn hạn mức API."],
-                        "recommended_next_steps": ["Thu hồi key và triển khai AI Cost-Guard."],
+                        "executive_summary": "Detected 1 critical vulnerability.",
+                        "business_risks": ["Attackers can drain your API quota."],
+                        "recommended_next_steps": ["Revoke key and deploy AI Cost-Guard."],
                     })
                 }
             }]
@@ -39,7 +39,7 @@ def test_summarizer_calls_llm_and_falls_back_on_error() -> None:
 
     summary, warnings = asyncio.run(summarize_findings(findings, settings, http_transport=httpx.MockTransport(ok_handler)))
     assert warnings == []
-    assert "nghiêm trọng" in summary.executive_summary
+    assert "critical" in summary.executive_summary.lower()
 
     def fail_handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(503)

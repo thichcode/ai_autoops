@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Vibe-Audit Kit — Báo cáo Kiểm toán Bảo mật</title>
+  <title>Vibe-Audit Kit — Production Security Audit Report</title>
   <style>
     body { font-family: Arial, sans-serif; color: #1f2937; margin: 32px; line-height: 1.5; }
     h1, h2 { color: #111827; }
@@ -22,32 +22,32 @@
   </style>
 </head>
 <body>
-  <h1>Vibe-Audit Kit — Báo cáo Thẩm định Rủi ro Production</h1>
+  <h1>Vibe-Audit Kit — Production Risk Assessment Report</h1>
   <div class="meta">
     <div><strong>Repository:</strong> {{ job.repo_url }}</div>
-    {% if job.client_name %}<div><strong>Khách hàng:</strong> {{ job.client_name }}</div>{% endif %}
-    <div><strong>Scan ID:</strong> {{ job.scan_id }} | <strong>Thời gian:</strong> {{ job.created_at }}</div>
+    {% if job.client_name %}<div><strong>Client:</strong> {{ job.client_name }}</div>{% endif %}
+    <div><strong>Scan ID:</strong> {{ job.scan_id }} | <strong>Timestamp:</strong> {{ job.created_at }}</div>
   </div>
 
   {% if job.summary %}
   <div class="cards">
-    <div class="card critical"><strong>{{ job.summary.critical_count }}</strong><br/>Nghiêm trọng</div>
-    <div class="card high"><strong>{{ job.summary.high_count }}</strong><br/>Cao</div>
-    <div class="card medium"><strong>{{ job.summary.medium_count }}</strong><br/>Trung bình</div>
+    <div class="card critical"><strong>{{ job.summary.critical_count }}</strong><br/>Critical</div>
+    <div class="card high"><strong>{{ job.summary.high_count }}</strong><br/>High</div>
+    <div class="card medium"><strong>{{ job.summary.medium_count }}</strong><br/>Medium</div>
   </div>
-  <h2>1. Tóm tắt Điều hành</h2>
+  <h2>1. Executive Summary</h2>
   <p>{{ job.summary.executive_summary }}</p>
-  <h3>Tác động Kinh doanh</h3>
+  <h3>Business Impact</h3>
   <ul>{% for r in job.summary.business_risks %}<li>{{ r }}</li>{% endfor %}</ul>
-  <h3>Đề xuất Hành động</h3>
+  <h3>Recommended Next Steps</h3>
   <ul>{% for s in job.summary.recommended_next_steps %}<li>{{ s }}</li>{% endfor %}</ul>
   {% endif %}
 
   {% if job.tool_statuses %}
-  <h2>2. Trạng thái Công cụ Quét (Scan Coverage)</h2>
+  <h2>2. Scan Coverage &amp; Tool Status</h2>
   <table>
     <thead>
-      <tr><th>Công cụ</th><th>Trạng thái</th><th>Số phát hiện</th><th>Ghi chú</th></tr>
+      <tr><th>Tool</th><th>Status</th><th>Findings</th><th>Notes</th></tr>
     </thead>
     <tbody>
       {% for t in job.tool_statuses %}
@@ -62,10 +62,10 @@
   </table>
   {% endif %}
 
-  <h2>3. Chi tiết Phát hiện Kỹ thuật ({{ job.findings | length }})</h2>
+  <h2>3. Technical Findings ({{ job.findings | length }})</h2>
   <table>
     <thead>
-      <tr><th>Mức độ</th><th>Lớp</th><th>Tiêu đề</th><th>Vị trí</th><th>Bằng chứng (đã che)</th></tr>
+      <tr><th>Severity</th><th>Layer</th><th>Title &amp; Remediation</th><th>Location</th><th>Masked Evidence</th></tr>
     </thead>
     <tbody>
       {% for f in job.findings %}

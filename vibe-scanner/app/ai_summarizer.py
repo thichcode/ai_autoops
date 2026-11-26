@@ -4,10 +4,10 @@ from app.config import Settings
 from app.models import AuditSummary, Finding, Severity
 
 _SYSTEM_PROMPT = (
-    "Bạn là Chuyên gia kiểm toán bảo mật (Security Auditor) cho hệ thống Vibe-Audit Kit. "
-    "Hãy phân tích danh sách lỗ hổng đã được che secret và trả về JSON hợp lệ gồm đúng 3 trường: "
-    "`executive_summary` (string), `business_risks` (list[str] bằng tiếng Việt dễ hiểu cho founder), "
-    "và `recommended_next_steps` (list[str]). Không trả về markdown code block."
+    "You are a Principal Security Auditor for Vibe-Audit Kit. "
+    "Analyze the provided secret-masked findings and return valid JSON with exactly 3 fields: "
+    "`executive_summary` (string), `business_risks` (list[str] in clear business English for founders), "
+    "and `recommended_next_steps` (list[str]). Do not wrap in markdown code blocks."
 )
 
 
@@ -18,24 +18,24 @@ def _fallback_summary(findings: list[Finding]) -> AuditSummary:
 
     risks: list[str] = []
     if any(f.layer == "secrets" for f in findings):
-        risks.append("Rò rỉ API key/secret có thể bị kẻ xấu lợi dụng rút cạn hạn mức AI hoặc chiếm quyền dịch vụ bên thứ ba.")
+        risks.append("Exposed API keys or credentials could allow attackers to drain AI/cloud quotas or hijack third-party services.")
     if any(f.layer == "baas" for f in findings):
-        risks.append("Cấu hình BaaS/RLS lỏng lẻo cho phép truy cập trái phép dữ liệu khách hàng qua API công khai.")
-    if any(f.layer in {"sast", "deps"} for f in findings):
-        risks.append("Mã nguồn hoặc thư viện phụ thuộc chứa lỗ hổng bảo mật / package ảo có nguy cơ chèn mã độc.")
+        risks.append("Permissive BaaS/RLS configuration exposes customer records to unauthorized public API reads.")
+    if any(f.layer in {"sast", "deps", "container"} for f in findings):
+        risks.append("Source code, dependencies, or container images contain exploitable vulnerabilities or supply-chain risks.")
     if not risks:
-        risks.append("Không phát hiện rủi ro nghiêm trọng trong lần quét tự động này; vẫn cần kiểm tra logic nghiệp vụ.")
+        risks.append("No critical automated findings detected in this scan; manual business-logic review is still advised.")
 
     return AuditSummary(
         critical_count=crit,
         high_count=high,
         medium_count=med,
-        executive_summary=f"Hệ thống ghi nhận {crit} lỗi Nghiêm trọng, {high} lỗi Cao và {med} lỗi Trung bình.",
+        executive_summary=f"Automated audit detected {crit} Critical, {high} High, and {med} Medium findings.",
         business_risks=risks,
         recommended_next_steps=[
-            "Thu hồi và xoay vòng ngay toàn bộ API key/secret bị lộ.",
-            "Triển khai Production Blueprint kèm AI Cost-Guard Gateway và Cloudflare WAF.",
-            "Cài đặt CI/CD Guardrail để chặn commit chứa secret hoặc lỗ hổng mới.",
+            "Revoke and rotate all exposed API keys and credentials immediately.",
+            "Deploy behind a hardened Production Blueprint with WAF, AI Cost-Guard Gateway, and automated backups.",
+            "Enable CI/CD security guardrails to block future PRs containing secrets or critical vulnerabilities.",
         ],
     )
 
@@ -45,7 +45,7 @@ async def summarize_findings(
     settings: Settings,
     http_transport: httpx.AsyncBaseTransport | None = None,
 ) -> tuple[AuditSummary, list[str]]:
-    """Generate a Vietnamese business-impact summary via LLM with rule-based fallback."""
+    """Generate a business-impact summary via LLM with rule-based fallback."""
     warnings: list[str] = []
     base = _fallback_summary(findings)
 

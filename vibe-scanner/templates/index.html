@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Vibe-Audit Kit — Security & Production Readiness Console</title>
+  <title>Vibe-Audit Kit — Security &amp; Production Readiness Console</title>
   <style>
     :root {
       --bg: #0b1120;
@@ -153,34 +153,34 @@
         <span class="tool-pill"><span class="dot"></span>Loading tools...</span>
       </div>
       {% if otp_enabled %}
-      <button type="button" onclick="logout()" style="width:auto;padding:6px 12px;font-size:12px;background:#1e293b;color:#f8fafc;border:1px solid #334155;">Đăng xuất</button>
+      <button type="button" onclick="logout()" style="width:auto;padding:6px 12px;font-size:12px;background:#1e293b;color:#f8fafc;border:1px solid #334155;">Sign Out</button>
       {% endif %}
     </header>
 
     <div class="grid">
       <section class="card">
-        <h2>Khởi tạo Kiểm toán Repository</h2>
+        <h2>Start Repository Audit</h2>
         <form id="scan-form">
           <label for="repo_url">GitHub / GitLab Repository URL *</label>
           <input id="repo_url" type="url" required placeholder="https://github.com/owner/vibe-app" />
           <div class="row-2">
             <div>
-              <label for="client_name">Tên khách hàng / Dự án</label>
-              <input id="client_name" type="text" placeholder="VD: FinTech MVP" />
+              <label for="client_name">Client / Project Name</label>
+              <input id="client_name" type="text" placeholder="e.g. FinTech MVP" />
             </div>
             <div>
-              <label for="git_token">Git Token (nếu repo Private)</label>
-              <input id="git_token" type="password" placeholder="ghp_... (tùy chọn)" />
+              <label for="git_token">Git Access Token (Private Repo)</label>
+              <input id="git_token" type="password" placeholder="ghp_... (optional)" />
             </div>
           </div>
-          <button id="submit-btn" type="submit">Quét &amp; Xuất Báo Cáo Ngay</button>
+          <button id="submit-btn" type="submit">Scan &amp; Generate Report</button>
         </form>
         <div id="form-error" class="error-box" style="display:none;"></div>
       </section>
 
       <section class="card">
-        <h2>Tiến độ &amp; Kết quả Hiện tại</h2>
-        <div id="active-empty" class="muted">Chưa có phiên quét nào được chọn. Nhập URL repo bên trái hoặc chọn từ lịch sử bên dưới.</div>
+        <h2>Live Scan Progress &amp; Summary</h2>
+        <div id="active-empty" class="muted">No scan selected. Enter a repository URL on the left or pick one from recent audits below.</div>
         <div id="active-panel" style="display:none;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <strong id="active-repo" style="font-size:13px;word-break:break-all;"></strong>
@@ -188,15 +188,15 @@
           </div>
           <div class="stages" id="stage-list"></div>
           <div class="kpis">
-            <div class="kpi crit"><div class="num" id="kpi-crit">0</div><div class="lbl">Nghiêm trọng</div></div>
-            <div class="kpi high"><div class="num" id="kpi-high">0</div><div class="lbl">Cao</div></div>
-            <div class="kpi med"><div class="num" id="kpi-med">0</div><div class="lbl">Trung bình</div></div>
+            <div class="kpi crit"><div class="num" id="kpi-crit">0</div><div class="lbl">Critical</div></div>
+            <div class="kpi high"><div class="num" id="kpi-high">0</div><div class="lbl">High</div></div>
+            <div class="kpi med"><div class="num" id="kpi-med">0</div><div class="lbl">Medium</div></div>
           </div>
           <div id="active-summary" class="muted" style="line-height:1.5;"></div>
           <div id="active-error" class="error-box" style="display:none;"></div>
           <div class="actions" id="active-actions" style="display:none;">
-            <a id="link-html" class="btn-link" target="_blank">Xem Báo Cáo HTML</a>
-            <a id="link-pdf" class="btn-link primary" target="_blank">Tải Báo Cáo PDF</a>
+            <a id="link-html" class="btn-link" target="_blank">View HTML Report</a>
+            <a id="link-pdf" class="btn-link primary" target="_blank">Download PDF Report</a>
           </div>
         </div>
       </section>
@@ -204,21 +204,21 @@
 
     <section class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h2 style="margin:0;">Lịch sử Kiểm toán Gần đây</h2>
+        <h2 style="margin:0;">Recent Audits</h2>
         <a href="/docs" target="_blank" class="muted" style="text-decoration:none;">Swagger API Docs &rarr;</a>
       </div>
       <table>
         <thead>
           <tr>
-            <th>Repository / Khách hàng</th>
-            <th>Trạng thái</th>
-            <th>Nghiêm trọng / Cao / TB</th>
-            <th>Thời gian</th>
-            <th>Báo cáo</th>
+            <th>Repository / Client</th>
+            <th>Status</th>
+            <th>Critical / High / Medium</th>
+            <th>Timestamp (UTC)</th>
+            <th>Reports</th>
           </tr>
         </thead>
         <tbody id="history-body">
-          <tr><td colspan="5" class="muted">Đang tải...</td></tr>
+          <tr><td colspan="5" class="muted">Loading...</td></tr>
         </tbody>
       </table>
     </section>
@@ -260,7 +260,7 @@
       document.getElementById("kpi-crit").textContent = sum.critical_count ?? 0;
       document.getElementById("kpi-high").textContent = sum.high_count ?? 0;
       document.getElementById("kpi-med").textContent = sum.medium_count ?? 0;
-      document.getElementById("active-summary").textContent = sum.executive_summary || (job.status === "running" ? "Đang chạy Gitleaks, TruffleHog, Semgrep, Trivy, BaaS Probe & SonarQube..." : "");
+      document.getElementById("active-summary").textContent = sum.executive_summary || (job.status === "running" ? "Running Gitleaks, TruffleHog, Semgrep, Trivy, BaaS Probe, Container Scan & SonarQube..." : "");
 
       const errBox = document.getElementById("active-error");
       if (job.error) {
@@ -303,7 +303,7 @@
         const jobs = await res.json();
         const body = document.getElementById("history-body");
         if (!jobs.length) {
-          body.innerHTML = `<tr><td colspan="5" class="muted">Chưa có lịch sử kiểm toán.</td></tr>`;
+          body.innerHTML = `<tr><td colspan="5" class="muted">No audits recorded yet.</td></tr>`;
           return;
         }
         body.innerHTML = jobs.map(j => {
@@ -313,7 +313,7 @@
           const rescanBtn = `<button type="button" onclick="rescanRepo(decodeURIComponent('${repoEsc}'), decodeURIComponent('${clientEsc}'))" style="width:auto;padding:4px 10px;font-size:11px;margin-left:8px;background:#1e293b;color:#38bdf8;border:1px solid #334155;">Rescan</button>`;
           const links = j.status === "completed"
             ? `<a href="/api/v1/scans/${j.scan_id}/report.html" target="_blank" style="color:#38bdf8;margin-right:8px;">HTML</a><a href="/api/v1/scans/${j.scan_id}/report.pdf" target="_blank" style="color:#4ade80;">PDF</a>${rescanBtn}`
-            : `<a href="#" onclick="watchScan('${j.scan_id}');return false;" style="color:#94a3b8;">Theo dõi</a>${rescanBtn}`;
+            : `<a href="#" onclick="watchScan('${j.scan_id}');return false;" style="color:#94a3b8;">Track</a>${rescanBtn}`;
           return `<tr>
             <td><a href="#" onclick="watchScan('${j.scan_id}');return false;" style="color:#f8fafc;text-decoration:none;font-weight:500;">${j.client_name || j.repo_url}</a><div class="muted">${j.repo_url}</div></td>
             <td><span class="badge ${j.status}">${j.status}</span></td>
@@ -330,7 +330,7 @@
       const errBox = document.getElementById("form-error");
       errBox.style.display = "none";
       btn.disabled = true;
-      btn.textContent = "Đang khởi tạo...";
+      btn.textContent = "Starting...";
       try {
         const payload = {
           repo_url: repoUrl,
@@ -343,7 +343,7 @@
           body: JSON.stringify(payload),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Không thể khởi tạo scan");
+        if (!res.ok) throw new Error(data.detail || "Failed to start scan");
         document.getElementById("git_token").value = "";
         await loadHistory();
         await watchScan(data.scan_id);
@@ -352,7 +352,7 @@
         errBox.style.display = "block";
       } finally {
         btn.disabled = false;
-        btn.textContent = "Quét & Xuất Báo Cáo Ngay";
+        btn.textContent = "Scan & Generate Report";
       }
     }
 
