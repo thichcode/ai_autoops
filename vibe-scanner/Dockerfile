@@ -8,8 +8,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpango-1.0-0 libpangocairo-1.0-0 libgdk-pixbuf-2.0-0 libffi-dev shared-mime-info \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Gitleaks
-RUN curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz \
+# Install Gitleaks (multi-arch)
+RUN ARCH=$(dpkg --print-architecture) \
+    && GL_ARCH=$([ "$ARCH" = "arm64" ] && echo "arm64" || echo "x64") \
+    && curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_${GL_ARCH}.tar.gz" \
     | tar -xz -C /usr/local/bin gitleaks
 
 # Install TruffleHog
@@ -21,10 +23,12 @@ RUN curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib
     | sh -s -- -b /usr/local/bin
 
 # Install SonarScanner CLI (optional, used when SONAR_HOST_URL is set)
-RUN apt-get update && apt-get install -y --no-install-recommends unzip openjdk-17-jre-headless \
-    && curl -sSfL https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-6.2.1.4610-linux-x64.zip -o /tmp/sonar.zip \
+RUN ARCH=$(dpkg --print-architecture) \
+    && SQ_ARCH=$([ "$ARCH" = "arm64" ] && echo "aarch64" || echo "x64") \
+    && apt-get update && apt-get install -y --no-install-recommends unzip openjdk-17-jre-headless \
+    && curl -sSfL "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-6.2.1.4610-linux-${SQ_ARCH}.zip" -o /tmp/sonar.zip \
     && unzip -q /tmp/sonar.zip -d /opt \
-    && ln -s /opt/sonar-scanner-6.2.1.4610-linux-x64/bin/sonar-scanner /usr/local/bin/sonar-scanner \
+    && ln -s "/opt/sonar-scanner-6.2.1.4610-linux-${SQ_ARCH}/bin/sonar-scanner" /usr/local/bin/sonar-scanner \
     && rm -rf /tmp/sonar.zip /var/lib/apt/lists/*
 
 WORKDIR /app
