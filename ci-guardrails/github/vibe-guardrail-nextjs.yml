@@ -1,0 +1,76 @@
+name: Vibe-Audit Guardrail (Next.js / Node.js)
+
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  security-gate:
+    name: 45s Security Gate (Gitleaks + Semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        id: gitleaks
+        continue-on-error: true
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:latest \
+            detect --source /repo --report-format json --report-path /repo/gitleaks.json
+
+      - name: Run Semgrep (JS/TS + OWASP)
+        id: semgrep
+        continue-on-error: true
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/src" semgrep/semgrep \
+            semgrep --config p/owasp-top-ten --config p/javascript --config p/typescript \
+            --error --json --output /src/semgrep.json /src
+
+      - name: Comment AI Fix Prompt on PR
+        if: github.event_name == 'pull_request' && (steps.gitleaks.outcome == 'failure' || steps.semgrep.outcome == 'failure')
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { execSync } = require('child_process');
+            const body = execSync('python3 ci-guardrails/format_pr_comment.py gitleaks.json semgrep.json').toString();
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body
+            });
+
+      - name: Fail Gate on Security Findings
+        if: steps.gitleaks.outcome == 'failure' || steps.semgrep.outcome == 'failure'
+        run: exit 1
+
+  deploy-zero-downtime:
+    needs: security-gate
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy & 5-min Health Watch with Auto-Rollback
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.PROD_HOST }}
+          username: ${{ secrets.PROD_USER }}
+          key: ${{ secrets.PROD_SSH_KEY }}
+          script: |
+            cd /opt/vibe-app
+            PREV_TAG=$(grep '^APP_IMAGE_TAG=' .env | cut -d= -f2)
+            sed -i "s/^APP_IMAGE_TAG=.*/APP_IMAGE_TAG=${{ github.sha }}/" .env
+            docker compose pull app
+            docker compose up -d --no-deps --wait app
+            sleep 300
+            if ! curl -fsS http://localhost:3000/api/health >/dev/null; then
+              /opt/vibe-app/shared/backup-rollback/rollback-10s.sh "$PREV_TAG"
+              exit 1
+            fi

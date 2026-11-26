@@ -1,0 +1,31 @@
+stages:
+  - security
+  - deploy
+
+gitleaks_scan:
+  stage: security
+  image: zricethezav/gitleaks:latest
+  script:
+    - gitleaks detect --source . --report-format json --report-path gitleaks.json
+  artifacts:
+    when: always
+    paths:
+      - gitleaks.json
+
+semgrep_scan:
+  stage: security
+  image: semgrep/semgrep:latest
+  script:
+    - semgrep --config p/owasp-top-ten --config p/javascript --config p/python --error --json --output semgrep.json .
+  artifacts:
+    when: always
+    paths:
+      - semgrep.json
+
+deploy_prod:
+  stage: deploy
+  needs: ["gitleaks_scan", "semgrep_scan"]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  script:
+    - echo "Deploying zero-downtime release $CI_COMMIT_SHORT_SHA"
