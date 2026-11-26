@@ -54,3 +54,12 @@ class ScanStore:
                 (job.model_dump_json(), job.scan_id),
             )
             conn.commit()
+
+    def list_jobs(self, limit: int = 20) -> list[ScanJob]:
+        """Return most recently inserted scan jobs."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT payload FROM scans ORDER BY rowid DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [ScanJob.model_validate_json(r[0]) for r in rows]

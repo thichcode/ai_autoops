@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vibe-Audit Kit — Security & Production Readiness Console</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #263248;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --critical: #ef4444;
+      --high: #f97316;
+      --medium: #eab308;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top right, #172554 0%, var(--bg) 45%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .container { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 28px;
+    }
+    .brand h1 { margin: 0; font-size: 22px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; }
+    .brand p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tool-pill {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+    .dot.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px; margin-bottom: 24px; }
+    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: rgba(17, 24, 39, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+    .card h2 { margin: 0 0 14px; font-size: 16px; font-weight: 600; color: #e2e8f0; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; font-weight: 500; }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 14px;
+      margin-bottom: 14px;
+      outline: none;
+    }
+    input:focus { border-color: var(--accent); }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    button {
+      width: 100%;
+      padding: 11px 16px;
+      border: none;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-hover));
+      color: #082f49;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .stages { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 16px; }
+    .stage {
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .stage.active { border-color: var(--accent); color: var(--accent); background: rgba(56, 189, 248, 0.1); }
+    .stage.done { border-color: var(--ok); color: var(--ok); background: rgba(34, 197, 94, 0.1); }
+    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+    .kpi { padding: 12px; border-radius: 8px; background: #0f172a; border: 1px solid var(--border); text-align: center; }
+    .kpi .num { font-size: 24px; font-weight: 700; }
+    .kpi.crit .num { color: var(--critical); }
+    .kpi.high .num { color: var(--high); }
+    .kpi.med .num { color: var(--medium); }
+    .kpi .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .actions { display: flex; gap: 10px; margin-top: 12px; }
+    .btn-link {
+      flex: 1;
+      text-align: center;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      color: var(--text);
+      background: var(--surface-2);
+    }
+    .btn-link.primary { background: #1d4ed8; border-color: #2563eb; }
+    .btn-link:hover { filter: brightness(1.12); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .badge.completed { background: rgba(34, 197, 94, 0.15); color: #4ade80; }
+    .badge.running, .badge.queued { background: rgba(56, 189, 248, 0.15); color: #38bdf8; }
+    .badge.failed { background: rgba(239, 68, 68, 0.15); color: #f87171; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .error-box { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; padding: 10px; border-radius: 8px; font-size: 13px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>Vibe-Audit Kit <span class="badge running">Module 1</span></h1>
+        <p>Automated Security, AI Hallucination &amp; Production Readiness Scanner</p>
+      </div>
+      <div class="pill-row" id="health-pills">
+        <span class="tool-pill"><span class="dot"></span>Loading tools...</span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <h2>Khởi tạo Kiểm toán Repository</h2>
+        <form id="scan-form">
+          <label for="repo_url">GitHub / GitLab Repository URL *</label>
+          <input id="repo_url" type="url" required placeholder="https://github.com/owner/vibe-app" />
+          <div class="row-2">
+            <div>
+              <label for="client_name">Tên khách hàng / Dự án</label>
+              <input id="client_name" type="text" placeholder="VD: FinTech MVP" />
+            </div>
+            <div>
+              <label for="git_token">Git Token (nếu repo Private)</label>
+              <input id="git_token" type="password" placeholder="ghp_... (tùy chọn)" />
+            </div>
+          </div>
+          <button id="submit-btn" type="submit">Quét &amp; Xuất Báo Cáo Ngay</button>
+        </form>
+        <div id="form-error" class="error-box" style="display:none;"></div>
+      </section>
+
+      <section class="card">
+        <h2>Tiến độ &amp; Kết quả Hiện tại</h2>
+        <div id="active-empty" class="muted">Chưa có phiên quét nào được chọn. Nhập URL repo bên trái hoặc chọn từ lịch sử bên dưới.</div>
+        <div id="active-panel" style="display:none;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong id="active-repo" style="font-size:13px;word-break:break-all;"></strong>
+            <span id="active-status" class="badge"></span>
+          </div>
+          <div class="stages" id="stage-list"></div>
+          <div class="kpis">
+            <div class="kpi crit"><div class="num" id="kpi-crit">0</div><div class="lbl">Nghiêm trọng</div></div>
+            <div class="kpi high"><div class="num" id="kpi-high">0</div><div class="lbl">Cao</div></div>
+            <div class="kpi med"><div class="num" id="kpi-med">0</div><div class="lbl">Trung bình</div></div>
+          </div>
+          <div id="active-summary" class="muted" style="line-height:1.5;"></div>
+          <div id="active-error" class="error-box" style="display:none;"></div>
+          <div class="actions" id="active-actions" style="display:none;">
+            <a id="link-html" class="btn-link" target="_blank">Xem Báo Cáo HTML</a>
+            <a id="link-pdf" class="btn-link primary" target="_blank">Tải Báo Cáo PDF</a>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h2 style="margin:0;">Lịch sử Kiểm toán Gần đây</h2>
+        <a href="/docs" target="_blank" class="muted" style="text-decoration:none;">Swagger API Docs &rarr;</a>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Repository / Khách hàng</th>
+            <th>Trạng thái</th>
+            <th>Nghiêm trọng / Cao / TB</th>
+            <th>Thời gian</th>
+            <th>Báo cáo</th>
+          </tr>
+        </thead>
+        <tbody id="history-body">
+          <tr><td colspan="5" class="muted">Đang tải...</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    const STAGES = ["queued", "cloning", "scanning", "summarizing", "rendering", "completed"];
+    let pollTimer = null;
+
+    async function loadHealth() {
+      try {
+        const res = await fetch("/health");
+        const data = await res.json();
+        const row = document.getElementById("health-pills");
+        row.innerHTML = Object.entries(data.tools || {}).map(([name, ok]) =>
+          `<span class="tool-pill"><span class="dot ${ok ? "on" : ""}"></span>${name}</span>`
+        ).join("");
+      } catch (_) {}
+    }
+
+    function renderActive(job) {
+      document.getElementById("active-empty").style.display = "none";
+      document.getElementById("active-panel").style.display = "block";
+      document.getElementById("active-repo").textContent = job.client_name ? `${job.client_name} — ${job.repo_url}` : job.repo_url;
+
+      const st = document.getElementById("active-status");
+      st.textContent = job.status;
+      st.className = `badge ${job.status}`;
+
+      const curIdx = STAGES.indexOf(job.stage || job.status);
+      document.getElementById("stage-list").innerHTML = STAGES.map((s, idx) => {
+        let cls = "stage";
+        if (job.status === "completed" || idx < curIdx) cls += " done";
+        else if (idx === curIdx) cls += " active";
+        return `<span class="${cls}">${s}</span>`;
+      }).join("");
+
+      const sum = job.summary || {};
+      document.getElementById("kpi-crit").textContent = sum.critical_count ?? 0;
+      document.getElementById("kpi-high").textContent = sum.high_count ?? 0;
+      document.getElementById("kpi-med").textContent = sum.medium_count ?? 0;
+      document.getElementById("active-summary").textContent = sum.executive_summary || (job.status === "running" ? "Đang chạy Gitleaks, TruffleHog, Semgrep, Trivy, BaaS Probe & SonarQube..." : "");
+
+      const errBox = document.getElementById("active-error");
+      if (job.error) {
+        errBox.textContent = job.error;
+        errBox.style.display = "block";
+      } else {
+        errBox.style.display = "none";
+      }
+
+      const actions = document.getElementById("active-actions");
+      if (job.status === "completed") {
+        document.getElementById("link-html").href = `/api/v1/scans/${job.scan_id}/report.html`;
+        document.getElementById("link-pdf").href = `/api/v1/scans/${job.scan_id}/report.pdf`;
+        actions.style.display = "flex";
+      } else {
+        actions.style.display = "none";
+      }
+    }
+
+    async function watchScan(scanId) {
+      if (pollTimer) clearInterval(pollTimer);
+      const tick = async () => {
+        const res = await fetch(`/api/v1/scans/${scanId}`);
+        if (!res.ok) return;
+        const job = await res.json();
+        renderActive(job);
+        if (job.status === "completed" || job.status === "failed") {
+          clearInterval(pollTimer);
+          pollTimer = null;
+          loadHistory();
+        }
+      };
+      await tick();
+      pollTimer = setInterval(tick, 2000);
+    }
+
+    async function loadHistory() {
+      try {
+        const res = await fetch("/api/v1/scans?limit=15");
+        const jobs = await res.json();
+        const body = document.getElementById("history-body");
+        if (!jobs.length) {
+          body.innerHTML = `<tr><td colspan="5" class="muted">Chưa có lịch sử kiểm toán.</td></tr>`;
+          return;
+        }
+        body.innerHTML = jobs.map(j => {
+          const s = j.summary || { critical_count: "-", high_count: "-", medium_count: "-" };
+          const links = j.status === "completed"
+            ? `<a href="/api/v1/scans/${j.scan_id}/report.html" target="_blank" style="color:#38bdf8;margin-right:8px;">HTML</a><a href="/api/v1/scans/${j.scan_id}/report.pdf" target="_blank" style="color:#4ade80;">PDF</a>`
+            : `<a href="#" onclick="watchScan('${j.scan_id}');return false;" style="color:#94a3b8;">Theo dõi</a>`;
+          return `<tr>
+            <td><a href="#" onclick="watchScan('${j.scan_id}');return false;" style="color:#f8fafc;text-decoration:none;font-weight:500;">${j.client_name || j.repo_url}</a><div class="muted">${j.repo_url}</div></td>
+            <td><span class="badge ${j.status}">${j.status}</span></td>
+            <td><strong style="color:#ef4444">${s.critical_count}</strong> / <strong style="color:#f97316">${s.high_count}</strong> / <strong style="color:#eab308">${s.medium_count}</strong></td>
+            <td class="muted">${(j.created_at || "").slice(0, 19).replace("T", " ")}</td>
+            <td>${links}</td>
+          </tr>`;
+        }).join("");
+      } catch (_) {}
+    }
+
+    document.getElementById("scan-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("submit-btn");
+      const errBox = document.getElementById("form-error");
+      errBox.style.display = "none";
+      btn.disabled = true;
+      btn.textContent = "Đang khởi tạo...";
+      try {
+        const payload = {
+          repo_url: document.getElementById("repo_url").value.trim(),
+          client_name: document.getElementById("client_name").value.trim() || null,
+          git_token: document.getElementById("git_token").value.trim() || null,
+        };
+        const res = await fetch("/api/v1/scans", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Không thể khởi tạo scan");
+        document.getElementById("git_token").value = "";
+        await loadHistory();
+        await watchScan(data.scan_id);
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Quét & Xuất Báo Cáo Ngay";
+      }
+    });
+
+    loadHealth();
+    loadHistory();
+  </script>
+</body>
+</html>

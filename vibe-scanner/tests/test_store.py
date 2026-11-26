@@ -38,3 +38,6 @@ def test_store_crud_and_findings_roundtrip(tmp_path: Path) -> None:
     assert updated.status == ScanStatus.COMPLETED
     assert updated.warnings == ["trivy timed out"]
     assert store.get_job("missing") is None
+    jobs = store.list_jobs(limit=10)
+    assert len(jobs) == 1
+    assert jobs[0].scan_id == "scan-123"

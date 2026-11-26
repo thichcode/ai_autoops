@@ -2,6 +2,7 @@ import asyncio
 import shutil
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from app.config import Settings, get_settings
@@ -29,10 +30,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async with semaphore:
             await run_scan_job(scan_id, repo_url, git_token, store, cfg)
 
+    @application.get("/", response_class=HTMLResponse)
+    def dashboard() -> HTMLResponse:
+        index_file = Path(__file__).resolve().parent.parent / "templates" / "index.html"
+        return HTMLResponse(content=index_file.read_text(encoding="utf-8"))
+
     @application.get("/health")
     def health() -> dict:
-        tools = {name: shutil.which(name) is not None for name in ("git", "gitleaks", "trufflehog", "semgrep", "trivy")}
+        tools = {name: shutil.which(name) is not None for name in ("git", "gitleaks", "trufflehog", "semgrep", "trivy", "sonar-scanner")}
         return {"status": "ok", "tools": tools}
+
+    @application.get("/api/v1/scans")
+    def list_scans(limit: int = 20) -> list[ScanJob]:
+        return store.list_jobs(limit=min(max(limit, 1), 100))
 
     @application.post("/api/v1/scans", status_code=202)
     def create_scan(req: ScanRequest, background_tasks: BackgroundTasks) -> dict:

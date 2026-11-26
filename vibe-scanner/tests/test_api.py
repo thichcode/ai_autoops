@@ -22,10 +22,15 @@ def test_api_scan_lifecycle_and_health(tmp_path: Path, monkeypatch: pytest.Monke
     monkeypatch.setattr("app.main.run_scan_job", fake_run_scan)
     app = create_app(settings)
     with TestClient(app) as client:
+        home = client.get("/")
+        assert home.status_code == 200
+        assert "Vibe-Audit Kit" in home.text
         assert client.get("/health").status_code == 200
         resp = client.post("/api/v1/scans", json={"repo_url": "https://github.com/org/repo"})
         assert resp.status_code == 202
         scan_id = resp.json()["scan_id"]
         assert client.get(f"/api/v1/scans/{scan_id}").json()["status"] == "completed"
+        listing = client.get("/api/v1/scans").json()
+        assert any(item["scan_id"] == scan_id for item in listing)
         assert client.get(f"/api/v1/scans/{scan_id}/report.html").status_code == 200
         assert client.get(f"/api/v1/scans/{scan_id}/report.pdf").status_code == 200
