@@ -7,6 +7,7 @@ from app.git_utils import clone_repo
 from app.models import ScanStatus
 from app.report import render_report_html, render_report_pdf
 from app.scanners.baas_probe import probe_baas
+from app.scanners.container import scan_container
 from app.scanners.sast_deps import scan_sast_and_deps
 from app.scanners.secrets import scan_secrets
 from app.scanners.sonar import scan_sonar
@@ -41,7 +42,7 @@ async def run_scan_job(
         job.stage = "scanning"
         store.update_job(job)
 
-        (sec_f, sec_w), (sast_f, sast_w), (baas_f, baas_w), (sonar_f, sonar_w) = await asyncio.gather(
+        (sec_f, sec_w), (sast_f, sast_w), (baas_f, baas_w), (sonar_f, sonar_w), (ctr_f, ctr_w) = await asyncio.gather(
             scan_secrets(repo_dir, timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS),
             scan_sast_and_deps(repo_dir, timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS),
             probe_baas(repo_dir),
@@ -52,9 +53,15 @@ async def run_scan_job(
                 sonar_token=settings.SONAR_TOKEN,
                 timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS,
             ),
+            scan_container(
+                repo_dir,
+                scan_id=scan_id,
+                enable_image_build=settings.ENABLE_IMAGE_BUILD_SCAN,
+                timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS,
+            ),
         )
-        job.findings = [*sec_f, *sast_f, *baas_f, *sonar_f]
-        job.warnings.extend([*sec_w, *sast_w, *baas_w, *sonar_w])
+        job.findings = [*sec_f, *sast_f, *baas_f, *sonar_f, *ctr_f]
+        job.warnings.extend([*sec_w, *sast_w, *baas_w, *sonar_w, *ctr_w])
 
         job.stage = "summarizing"
         store.update_job(job)

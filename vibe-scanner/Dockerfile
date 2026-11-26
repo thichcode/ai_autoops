@@ -22,6 +22,10 @@ RUN curl -sSfL https://raw.githubusercontent.com/trufflesecurity/trufflehog/main
 RUN curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
     | sh -s -- -b /usr/local/bin
 
+# Install Docker CLI (for optional image build + trivy image scan)
+RUN apt-get update && apt-get install -y --no-install-recommends docker-cli \
+    && rm -rf /var/lib/apt/lists/*
+
 # Install SonarScanner CLI (optional, used when SONAR_HOST_URL is set)
 RUN ARCH=$(dpkg --print-architecture) \
     && SQ_ARCH=$([ "$ARCH" = "arm64" ] && echo "aarch64" || echo "x64") \

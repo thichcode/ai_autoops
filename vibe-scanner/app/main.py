@@ -71,7 +71,7 @@ def create_app(
 
     @application.get("/health")
     def health() -> dict:
-        tools = {name: shutil.which(name) is not None for name in ("git", "gitleaks", "trufflehog", "semgrep", "trivy", "sonar-scanner")}
+        tools = {name: shutil.which(name) is not None for name in ("git", "gitleaks", "trufflehog", "semgrep", "trivy", "sonar-scanner", "docker")}
         return {"status": "ok", "tools": tools}
 
     @application.get("/api/v1/scans")
