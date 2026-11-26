@@ -10,3 +10,9 @@ Thumbs.db
 
 # Logs
 *.log
+
+.superpowers/
+vibe-scanner/data/
+__pycache__/
+*.pyc
+.pytest_cache/
