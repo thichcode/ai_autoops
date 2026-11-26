@@ -18,6 +18,9 @@ class Settings(BaseModel):
     SONAR_TOKEN: str = ""
     BASIC_AUTH_USER: str = ""
     BASIC_AUTH_PASS: str = ""
+    TURNSTILE_SITE_KEY: str = ""
+    TURNSTILE_SECRET_KEY: str = ""
+    RATE_LIMIT_SCANS_PER_MINUTE: int = 10
 
 
 @lru_cache(maxsize=1)
@@ -35,4 +38,7 @@ def get_settings() -> Settings:
         SONAR_TOKEN=os.getenv("SONAR_TOKEN", ""),
         BASIC_AUTH_USER=os.getenv("BASIC_AUTH_USER", ""),
         BASIC_AUTH_PASS=os.getenv("BASIC_AUTH_PASS", ""),
+        TURNSTILE_SITE_KEY=os.getenv("TURNSTILE_SITE_KEY", ""),
+        TURNSTILE_SECRET_KEY=os.getenv("TURNSTILE_SECRET_KEY", ""),
+        RATE_LIMIT_SCANS_PER_MINUTE=int(os.getenv("RATE_LIMIT_SCANS_PER_MINUTE", "10")),
     )

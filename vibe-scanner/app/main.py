@@ -1,12 +1,16 @@
 import asyncio
 import base64
+from collections import defaultdict, deque
 import secrets
 import shutil
+import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
+import httpx
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 from app.config import Settings, get_settings
 from app.git_utils import UnsafeRepoURLError, validate_repo_url
 from app.models import ScanJob, ScanRequest, ScanStatus
@@ -14,11 +18,17 @@ from app.orchestrator import run_scan_job
 from app.store import ScanStore
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    turnstile_transport: httpx.AsyncBaseTransport | None = None,
+) -> FastAPI:
     """Create and configure the Vibe-Scanner FastAPI application."""
     cfg = settings or get_settings()
     store = ScanStore(cfg.DATA_DIR / "scans.db")
     semaphore = asyncio.Semaphore(cfg.MAX_CONCURRENT_SCANS)
+    rate_buckets: dict[str, deque[float]] = defaultdict(deque)
+    templates_dir = Path(__file__).resolve().parent.parent / "templates"
+    jinja_env = Environment(loader=FileSystemLoader(str(templates_dir)), autoescape=select_autoescape(["html", "xml"]))
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -56,8 +66,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @application.get("/", response_class=HTMLResponse)
     def dashboard() -> HTMLResponse:
-        index_file = Path(__file__).resolve().parent.parent / "templates" / "index.html"
-        return HTMLResponse(content=index_file.read_text(encoding="utf-8"))
+        html = jinja_env.get_template("index.html").render(turnstile_site_key=cfg.TURNSTILE_SITE_KEY)
+        return HTMLResponse(content=html)
 
     @application.get("/health")
     def health() -> dict:
@@ -69,7 +79,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return store.list_jobs(limit=min(max(limit, 1), 100))
 
     @application.post("/api/v1/scans", status_code=202)
-    def create_scan(req: ScanRequest, background_tasks: BackgroundTasks) -> dict:
+    async def create_scan(req: ScanRequest, request: Request, background_tasks: BackgroundTasks) -> dict:
+        client_ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "unknown")).split(",")[0].strip()
+        now = time.monotonic()
+        bucket = rate_buckets[client_ip]
+        while bucket and now - bucket[0] > 60.0:
+            bucket.popleft()
+        if len(bucket) >= cfg.RATE_LIMIT_SCANS_PER_MINUTE:
+            raise HTTPException(status_code=429, detail="Rate limit exceeded. Please wait a minute before scanning again.")
+
+        if cfg.TURNSTILE_SECRET_KEY:
+            if not req.turnstile_token:
+                raise HTTPException(status_code=403, detail="Turnstile verification required")
+            async with httpx.AsyncClient(timeout=10.0, transport=turnstile_transport) as client:
+                verify_resp = await client.post(
+                    "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+                    data={"secret": cfg.TURNSTILE_SECRET_KEY, "response": req.turnstile_token, "remoteip": client_ip},
+                )
+            if verify_resp.status_code != 200 or not verify_resp.json().get("success"):
+                raise HTTPException(status_code=403, detail="Turnstile verification failed")
+
+        bucket.append(now)
+
         try:
             clean_url = validate_repo_url(req.repo_url)
         except UnsafeRepoURLError as exc:

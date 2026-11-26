@@ -1,4 +1,5 @@
 from pathlib import Path
+import httpx
 from fastapi.testclient import TestClient
 import pytest
 from app.config import Settings
@@ -50,3 +51,43 @@ def test_api_basic_auth_protects_dashboard_and_api(tmp_path: Path) -> None:
         assert client.get("/api/v1/scans").status_code == 401
         assert client.get("/", auth=("admin", "wrong")).status_code == 401
         assert client.get("/", auth=("admin", "s3cret")).status_code == 200
+
+
+def test_api_turnstile_and_rate_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_turnstile(request: httpx.Request) -> httpx.Response:
+        body = request.content.decode("utf-8")
+        ok = "response=good-token" in body
+        return httpx.Response(200, json={"success": ok})
+
+    settings = Settings(
+        DATA_DIR=tmp_path / "data",
+        TEMP_SCAN_DIR=tmp_path / "tmp",
+        TURNSTILE_SITE_KEY="1x00000000000000000000AA",
+        TURNSTILE_SECRET_KEY="1x0000000000000000000000000000000AA",
+        RATE_LIMIT_SCANS_PER_MINUTE=2,
+    )
+    monkeypatch.setattr("app.main.validate_repo_url", lambda url: url)
+
+    async def noop_scan(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr("app.main.run_scan_job", noop_scan)
+    app = create_app(settings, turnstile_transport=httpx.MockTransport(fake_turnstile))
+    with TestClient(app) as client:
+        assert client.post("/api/v1/scans", json={"repo_url": "https://github.com/org/repo"}).status_code == 403
+        assert client.post(
+            "/api/v1/scans",
+            json={"repo_url": "https://github.com/org/repo", "turnstile_token": "bad-token"},
+        ).status_code == 403
+        assert client.post(
+            "/api/v1/scans",
+            json={"repo_url": "https://github.com/org/repo", "turnstile_token": "good-token"},
+        ).status_code == 202
+        assert client.post(
+            "/api/v1/scans",
+            json={"repo_url": "https://github.com/org/repo", "turnstile_token": "good-token"},
+        ).status_code == 202
+        assert client.post(
+            "/api/v1/scans",
+            json={"repo_url": "https://github.com/org/repo", "turnstile_token": "good-token"},
+        ).status_code == 429

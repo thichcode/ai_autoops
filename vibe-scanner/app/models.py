@@ -49,6 +49,7 @@ class ScanRequest(BaseModel):
     repo_url: str
     git_token: str | None = None
     client_name: str | None = None
+    turnstile_token: str | None = None
 
 
 class ScanJob(BaseModel):

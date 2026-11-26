@@ -171,6 +171,12 @@
             </div>
           </div>
           <button id="submit-btn" type="submit">Quét &amp; Xuất Báo Cáo Ngay</button>
+          {% if turnstile_site_key %}
+          <div style="margin-top:12px;display:flex;justify-content:center;">
+            <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-theme="dark"></div>
+          </div>
+          <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+          {% endif %}
         </form>
         <div id="form-error" class="error-box" style="display:none;"></div>
       </section>
@@ -327,10 +333,12 @@
       btn.disabled = true;
       btn.textContent = "Đang khởi tạo...";
       try {
+        const tsInput = document.querySelector('input[name="cf-turnstile-response"]');
         const payload = {
           repo_url: document.getElementById("repo_url").value.trim(),
           client_name: document.getElementById("client_name").value.trim() || null,
           git_token: document.getElementById("git_token").value.trim() || null,
+          turnstile_token: tsInput ? tsInput.value : null,
         };
         const res = await fetch("/api/v1/scans", {
           method: "POST",
