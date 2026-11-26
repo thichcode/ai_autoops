@@ -19,11 +19,18 @@ def test_scan_sonar_runs_cli_and_parses_issues_and_duplication(
     report_dir.mkdir(parents=True)
     (report_dir / "report-task.txt").write_text("ceTaskId=task-99\n")
 
+    called_paths: list[str] = []
+
     async def fake_run_cmd(cmd: list[str], timeout: int) -> tuple[int, str, str]:
         assert cmd[0] == "sonar-scanner"
+        assert "/api/projects/create" in called_paths
         return (0, "EXECUTION SUCCESS", "")
 
     def handler(request: httpx.Request) -> httpx.Response:
+        called_paths.append(request.url.path)
+        if request.url.path == "/api/projects/create":
+            assert request.method == "POST"
+            return httpx.Response(200, json={"project": {"key": "vibe-s1"}})
         if request.url.path == "/api/ce/task":
             return httpx.Response(200, json={"task": {"status": "SUCCESS"}})
         if request.url.path == "/api/issues/search":

@@ -52,6 +52,20 @@ async def scan_sonar(
     host = sonar_host_url.rstrip("/")
     project_key = f"vibe-{scan_id}"
     warnings: list[str] = []
+    headers = {"Authorization": f"Bearer {sonar_token}"} if sonar_token else {}
+
+    async with httpx.AsyncClient(timeout=15.0, transport=http_transport) as client:
+        try:
+            create_resp = await client.post(
+                f"{host}/api/projects/create",
+                data={"project": project_key, "name": project_key},
+                headers=headers,
+            )
+            if create_resp.status_code not in (200, 400):
+                warnings.append(f"SonarQube project create returned HTTP {create_resp.status_code}")
+        except httpx.HTTPError as exc:
+            warnings.append(f"SonarQube project create failed: {exc}")
+
     cmd = [
         "sonar-scanner",
         f"-Dsonar.projectKey={project_key}",
@@ -67,7 +81,6 @@ async def scan_sonar(
         warnings.append(f"sonar-scanner failed (exit {rc}): {err.strip()[:200]}")
         return [], warnings
 
-    headers = {"Authorization": f"Bearer {sonar_token}"} if sonar_token else {}
     report_task = repo_path / ".scannerwork" / "report-task.txt"
     ce_task_id = None
     if report_task.is_file():
