@@ -21,11 +21,10 @@ async def _wait_for_ce_task(
     client: httpx.AsyncClient,
     host: str,
     task_id: str,
-    headers: dict[str, str],
     max_polls: int = 30,
 ) -> bool:
     for _ in range(max_polls):
-        resp = await client.get(f"{host}/api/ce/task", params={"id": task_id}, headers=headers)
+        resp = await client.get(f"{host}/api/ce/task", params={"id": task_id})
         if resp.status_code != 200:
             return False
         status = resp.json().get("task", {}).get("status", "")
@@ -52,14 +51,13 @@ async def scan_sonar(
     host = sonar_host_url.rstrip("/")
     project_key = f"vibe-{scan_id}"
     warnings: list[str] = []
-    headers = {"Authorization": f"Bearer {sonar_token}"} if sonar_token else {}
+    auth = httpx.BasicAuth(sonar_token, "") if sonar_token else None
 
-    async with httpx.AsyncClient(timeout=15.0, transport=http_transport) as client:
+    async with httpx.AsyncClient(timeout=15.0, auth=auth, transport=http_transport) as client:
         try:
             create_resp = await client.post(
                 f"{host}/api/projects/create",
                 data={"project": project_key, "name": project_key},
-                headers=headers,
             )
             if create_resp.status_code not in (200, 400):
                 warnings.append(f"SonarQube project create returned HTTP {create_resp.status_code}")
@@ -89,9 +87,9 @@ async def scan_sonar(
             ce_task_id = m.group(1).strip()
 
     findings: list[Finding] = []
-    async with httpx.AsyncClient(timeout=15.0, transport=http_transport) as client:
+    async with httpx.AsyncClient(timeout=15.0, auth=auth, transport=http_transport) as client:
         if ce_task_id:
-            ok = await _wait_for_ce_task(client, host, ce_task_id, headers)
+            ok = await _wait_for_ce_task(client, host, ce_task_id)
             if not ok:
                 warnings.append("SonarQube analysis task did not finish cleanly.")
                 return findings, warnings
@@ -99,7 +97,6 @@ async def scan_sonar(
         issues_resp = await client.get(
             f"{host}/api/issues/search",
             params={"componentKeys": project_key, "severities": "BLOCKER,CRITICAL,MAJOR", "ps": "50"},
-            headers=headers,
         )
         if issues_resp.status_code == 200:
             for issue in issues_resp.json().get("issues", []):
@@ -119,7 +116,6 @@ async def scan_sonar(
         measures_resp = await client.get(
             f"{host}/api/measures/component",
             params={"component": project_key, "metricKeys": "duplicated_lines_density,sqale_index"},
-            headers=headers,
         )
         if measures_resp.status_code == 200:
             measures = {

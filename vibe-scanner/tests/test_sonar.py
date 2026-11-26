@@ -28,6 +28,7 @@ def test_scan_sonar_runs_cli_and_parses_issues_and_duplication(
 
     def handler(request: httpx.Request) -> httpx.Response:
         called_paths.append(request.url.path)
+        assert request.headers.get("authorization", "").startswith("Basic ")
         if request.url.path == "/api/projects/create":
             assert request.method == "POST"
             return httpx.Response(200, json={"project": {"key": "vibe-s1"}})
