@@ -49,6 +49,29 @@ def test_summarizer_calls_llm_and_falls_back_on_error() -> None:
     assert fb_summary.critical_count == 1
 
 
+def test_summarizer_normalizes_url_and_strips_markdown_fences() -> None:
+    findings = [Finding(layer="sast", severity=Severity.HIGH, title="XSS")]
+    settings = Settings(
+        LLM_BASE_URL="api.example.com/v1/chat/completions",
+        LLM_API_KEY="k",
+        LLM_MODEL="m",
+    )
+
+    def fenced_handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == "https://api.example.com/v1/chat/completions"
+        return httpx.Response(200, json={
+            "choices": [{
+                "message": {
+                    "content": '```json\n{"executive_summary": "Fenced OK", "business_risks": ["R1"], "recommended_next_steps": ["S1"]}\n```'
+                }
+            }]
+        })
+
+    summary, warnings = asyncio.run(summarize_findings(findings, settings, http_transport=httpx.MockTransport(fenced_handler)))
+    assert warnings == []
+    assert summary.executive_summary == "Fenced OK"
+
+
 def test_render_report_html() -> None:
     job = ScanJob(
         scan_id="s1",

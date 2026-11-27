@@ -1,7 +1,24 @@
 import json
+import re
 import httpx
 from app.config import Settings
 from app.models import AuditSummary, Finding, Severity
+
+_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
+
+
+def _build_completions_url(base_url: str) -> str:
+    cleaned = base_url.strip().rstrip("/")
+    if not cleaned.startswith(("http://", "https://")):
+        cleaned = f"https://{cleaned}"
+    if cleaned.endswith("/chat/completions"):
+        return cleaned
+    return f"{cleaned}/chat/completions"
+
+
+def _parse_llm_json(content: str) -> dict:
+    stripped = _FENCE_RE.sub("", content.strip()).strip()
+    return json.loads(stripped)
 
 _SYSTEM_PROMPT = (
     "You are a Principal Security Auditor for Vibe-Audit Kit. "
@@ -74,7 +91,7 @@ async def summarize_findings(
     if settings.LLM_API_KEY:
         headers["Authorization"] = f"Bearer {settings.LLM_API_KEY}"
 
-    url = f"{settings.LLM_BASE_URL.rstrip('/')}/chat/completions"
+    url = _build_completions_url(settings.LLM_BASE_URL)
     try:
         async with httpx.AsyncClient(timeout=30.0, transport=http_transport) as client:
             resp = await client.post(url, json=payload, headers=headers)
@@ -82,7 +99,7 @@ async def summarize_findings(
             warnings.append(f"LLM summarizer returned HTTP {resp.status_code}; used fallback template.")
             return base, warnings
         content = resp.json()["choices"][0]["message"]["content"]
-        parsed = json.loads(content)
+        parsed = _parse_llm_json(content)
         return AuditSummary(
             critical_count=base.critical_count,
             high_count=base.high_count,
