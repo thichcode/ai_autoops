@@ -83,13 +83,18 @@
     <h1>Vibe-Audit Kit</h1>
     <p>Verify with a 6-digit OTP code sent to the Admin Telegram to access the security console.</p>
 
-    <button id="send-btn" class="btn-secondary" type="button">Send OTP to Telegram</button>
     {% if turnstile_site_key %}
-    <div style="margin:-6px 0 16px;display:flex;justify-content:center;">
-      <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-theme="dark"></div>
+    <div style="margin:0 0 14px;display:flex;justify-content:center;">
+      <div class="cf-turnstile"
+           data-sitekey="{{ turnstile_site_key }}"
+           data-theme="dark"
+           data-callback="onTurnstileOk"
+           data-expired-callback="onTurnstileExpired"
+           data-error-callback="onTurnstileExpired"></div>
     </div>
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
     {% endif %}
+    <button id="send-btn" class="btn-secondary" type="button">Send OTP to Telegram</button>
 
     <form id="otp-form">
       <label for="otp-code">6-Digit OTP Code</label>
@@ -107,25 +112,41 @@
       msgEl.className = "msg " + (ok ? "ok" : "err");
     }
 
+    const TURNSTILE_ENABLED = {{ "true" if turnstile_site_key else "false" }};
+    let turnstileToken = "";
+    function onTurnstileOk(token) {
+      turnstileToken = token || "";
+      if (msgEl.classList.contains("err")) msgEl.className = "msg";
+    }
+    function onTurnstileExpired() {
+      turnstileToken = "";
+    }
+
     document.getElementById("send-btn").addEventListener("click", async () => {
       const btn = document.getElementById("send-btn");
+      const tsInput = document.querySelector('input[name="cf-turnstile-response"]');
+      const token = turnstileToken || (tsInput ? tsInput.value : "");
+      if (TURNSTILE_ENABLED && !token) {
+        showMsg("Please complete the Cloudflare Turnstile check first.", false);
+        return;
+      }
       btn.disabled = true;
       btn.textContent = "Sending...";
       try {
-        const tsInput = document.querySelector('input[name="cf-turnstile-response"]');
         const res = await fetch("/api/v1/auth/request-otp", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ turnstile_token: tsInput ? tsInput.value : null }),
+          body: JSON.stringify({ turnstile_token: token || null }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Failed to send OTP");
-        if (window.turnstile) window.turnstile.reset();
         showMsg("6-digit OTP sent to Telegram. Please check your messages.", true);
         document.getElementById("otp-code").focus();
       } catch (err) {
         showMsg(err.message, false);
       } finally {
+        turnstileToken = "";
+        if (window.turnstile) window.turnstile.reset();
         btn.disabled = false;
         btn.textContent = "Resend OTP";
       }

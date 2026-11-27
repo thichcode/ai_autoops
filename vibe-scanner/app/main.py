@@ -109,13 +109,21 @@ def create_app(
             return
         if not token:
             raise HTTPException(status_code=403, detail="Turnstile verification required")
+        form_data: dict[str, str] = {"secret": cfg.TURNSTILE_SECRET_KEY, "response": token}
+        if client_ip and client_ip != "unknown":
+            form_data["remoteip"] = client_ip
         async with httpx.AsyncClient(timeout=10.0, transport=turnstile_transport) as client:
             verify_resp = await client.post(
                 "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-                data={"secret": cfg.TURNSTILE_SECRET_KEY, "response": token, "remoteip": client_ip},
+                data=form_data,
             )
-        if verify_resp.status_code != 200 or not verify_resp.json().get("success"):
-            raise HTTPException(status_code=403, detail="Turnstile verification failed")
+        if verify_resp.status_code != 200:
+            raise HTTPException(status_code=403, detail="Turnstile verification service error")
+        body = verify_resp.json()
+        if not body.get("success"):
+            codes = body.get("error-codes") or []
+            suffix = f" ({', '.join(codes)})" if codes else ""
+            raise HTTPException(status_code=403, detail=f"Turnstile verification failed{suffix}")
 
     @application.get("/login", response_class=HTMLResponse)
     def login_page() -> HTMLResponse:

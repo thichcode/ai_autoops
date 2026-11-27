@@ -76,8 +76,10 @@ def test_login_page_and_request_otp_enforce_turnstile(tmp_path: Path) -> None:
         return httpx.Response(200, json={"ok": True})
 
     def fake_ts(request: httpx.Request) -> httpx.Response:
-        ok = "response=good-ts" in request.content.decode("utf-8")
-        return httpx.Response(200, json={"success": ok})
+        body = request.content.decode("utf-8")
+        assert "remoteip=unknown" not in body
+        ok = "response=good-ts" in body
+        return httpx.Response(200, json={"success": ok, "error-codes": [] if ok else ["invalid-input-response"]})
 
     settings = Settings(
         DATA_DIR=tmp_path / "data",
