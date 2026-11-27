@@ -4,7 +4,7 @@ from pathlib import Path
 from app.ai_summarizer import summarize_findings
 from app.config import Settings
 from app.git_utils import clone_repo
-from app.models import Finding, ScanStatus, ToolStatus
+from app.models import Finding, ScanStatus, Severity, ToolStatus
 from app.report import render_report_html, render_report_pdf
 from app.scanners.baas_probe import probe_baas
 from app.scanners.container import scan_container
@@ -26,29 +26,67 @@ def _build_tool_statuses(
                 return w
         return None
 
-    def _status(name: str, prefixes: tuple[str, ...], count: int, skipped_reason: str = "") -> ToolStatus:
+    def _gate_status(
+        name: str,
+        prefixes: tuple[str, ...],
+        matched: list[Finding],
+        fail_if: bool,
+        skipped_reason: str = "",
+        pass_note: str = "",
+    ) -> ToolStatus:
         if skipped_reason:
             return ToolStatus(name=name, status="skipped", findings_count=0, detail=skipped_reason)
         err = _warn_for(prefixes)
         if err:
-            return ToolStatus(name=name, status="failed", findings_count=count, detail=err)
-        return ToolStatus(name=name, status="pass", findings_count=count)
+            return ToolStatus(name=name, status="error", findings_count=len(matched), detail=err)
+        if fail_if:
+            return ToolStatus(name=name, status="fail", findings_count=len(matched), detail=pass_note)
+        return ToolStatus(name=name, status="pass", findings_count=len(matched), detail=pass_note)
+
+    gl_f = [f for f in findings if f.layer == "secrets" and "Git history" in f.title]
+    th_f = [f for f in findings if f.layer == "secrets" and "TruffleHog" in f.title]
+    fe_f = [f for f in findings if f.layer == "secrets" and "env" in f.title.lower()]
+    sg_f = [f for f in findings if f.layer == "sast"]
+    tv_f = [f for f in findings if f.layer == "deps" and "CVE" in f.title]
+    hl_f = [f for f in findings if f.layer == "deps" and ("Hallucinated" in f.title or "Newly created" in f.title)]
+    baas_f = [f for f in findings if f.layer == "baas"]
+    sonar_f = [f for f in findings if f.layer == "sonar"]
+    ctr_f = [f for f in findings if f.layer == "container"]
+
+    sonar_gate_hits = sum(1 for f in sonar_f if f.severity == Severity.CRITICAL or "Hotspot" in f.title)
 
     return [
-        _status("Gitleaks (Git Secrets)", ("gitleaks",), sum(1 for f in findings if f.layer == "secrets" and "Git history" in f.title)),
-        _status("TruffleHog (Verified Secrets)", ("trufflehog",), sum(1 for f in findings if f.layer == "secrets" and "TruffleHog" in f.title)),
-        _status("Frontend Env Leak Check", (), sum(1 for f in findings if f.layer == "secrets" and "env" in f.title.lower())),
-        _status("Semgrep (SAST)", ("semgrep",), sum(1 for f in findings if f.layer == "sast")),
-        _status("Trivy FS (Dependencies CVEs)", ("trivy failed", "trivy produced"), sum(1 for f in findings if f.layer == "deps" and "CVE" in f.title)),
-        _status("NPM/PyPI Hallucination Check", (), sum(1 for f in findings if f.layer == "deps" and ("Hallucinated" in f.title or "Newly created" in f.title))),
-        _status("BaaS / Supabase RLS Probe", ("supabase probe",), sum(1 for f in findings if f.layer == "baas")),
-        _status(
+        _gate_status("Gitleaks (Git Secrets)", ("gitleaks",), gl_f, fail_if=len(gl_f) > 0),
+        _gate_status("TruffleHog (Verified Secrets)", ("trufflehog",), th_f, fail_if=len(th_f) > 0),
+        _gate_status("Frontend Env Leak Check", (), fe_f, fail_if=len(fe_f) > 0),
+        _gate_status(
+            "Semgrep (SAST)",
+            ("semgrep",),
+            sg_f,
+            fail_if=any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in sg_f),
+        ),
+        _gate_status(
+            "Trivy FS (Dependencies CVEs)",
+            ("trivy failed", "trivy produced"),
+            tv_f,
+            fail_if=any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in tv_f),
+        ),
+        _gate_status("NPM/PyPI Hallucination Check", (), hl_f, fail_if=len(hl_f) > 0),
+        _gate_status("BaaS / Supabase RLS Probe", ("supabase probe",), baas_f, fail_if=len(baas_f) > 0),
+        _gate_status(
             "SonarQube (Code Quality)",
             ("sonar",),
-            sum(1 for f in findings if f.layer == "sonar"),
+            sonar_f,
+            fail_if=sonar_gate_hits > 0,
             skipped_reason="" if settings.SONAR_HOST_URL else "SONAR_HOST_URL not configured",
+            pass_note="Gate: Blocker + Critical + Hotspot = 0",
         ),
-        _status("Container / Dockerfile Scan", ("trivy config", "trivy image", "trivy base image", "docker build"), sum(1 for f in findings if f.layer == "container")),
+        _gate_status(
+            "Container / Dockerfile Scan",
+            ("trivy config", "trivy image", "trivy base image", "docker build"),
+            ctr_f,
+            fail_if=any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in ctr_f),
+        ),
     ]
 
 

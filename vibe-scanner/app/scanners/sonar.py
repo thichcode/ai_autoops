@@ -117,6 +117,25 @@ async def scan_sonar(
             f"{host}/api/measures/component",
             params={"component": project_key, "metricKeys": "duplicated_lines_density,sqale_index"},
         )
+        hotspots_resp = await client.get(
+            f"{host}/api/hotspots/search",
+            params={"projectKey": project_key, "status": "TO_REVIEW", "ps": "50"},
+        )
+        if hotspots_resp.status_code == 200:
+            for hs in hotspots_resp.json().get("hotspots", []):
+                comp = str(hs.get("component", "")).split(":", 1)[-1]
+                prob = str(hs.get("vulnerabilityProbability", "MEDIUM")).upper()
+                findings.append(
+                    Finding(
+                        layer="sonar",
+                        severity=Severity.HIGH if prob in {"HIGH", "MEDIUM"} else Severity.MEDIUM,
+                        title=f"Sonar Security Hotspot: {hs.get('message', '')}",
+                        file_path=comp,
+                        line=hs.get("line"),
+                        evidence=f"Probability={prob}",
+                        remediation="Review and mark this Security Hotspot as Safe or Fixed in SonarQube.",
+                    )
+                )
         if measures_resp.status_code == 200:
             measures = {
                 m.get("metric"): m.get("value")

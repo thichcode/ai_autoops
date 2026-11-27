@@ -44,6 +44,15 @@ def test_scan_sonar_runs_cli_and_parses_issues_and_duplication(
                     "line": 22,
                 }]
             })
+        if request.url.path == "/api/hotspots/search":
+            return httpx.Response(200, json={
+                "hotspots": [{
+                    "vulnerabilityProbability": "HIGH",
+                    "message": "Make sure using weak hash is safe here",
+                    "component": "vibe-s1:app/auth.py",
+                    "line": 10,
+                }]
+            })
         if request.url.path == "/api/measures/component":
             return httpx.Response(200, json={
                 "component": {
@@ -67,4 +76,5 @@ def test_scan_sonar_runs_cli_and_parses_issues_and_duplication(
     )
     assert warnings == []
     assert any(f.layer == "sonar" and f.severity == Severity.CRITICAL and "Hardcoded SQL" in f.title for f in findings)
+    assert any(f.layer == "sonar" and "Hotspot" in f.title for f in findings)
     assert any(f.layer == "sonar" and "38.5%" in f.title for f in findings)
