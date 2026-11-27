@@ -39,12 +39,12 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    pids_limit: 256
     restart: unless-stopped
     deploy:
       resources:
         limits:
           memory: 1024M
+          pids: 256
     networks:
       - vibe_internal
 
