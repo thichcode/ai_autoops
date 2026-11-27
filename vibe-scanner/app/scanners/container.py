@@ -3,7 +3,7 @@ import re
 import shutil
 from pathlib import Path
 from app.models import Finding, Severity
-from app.scanners.runner import run_command as _run_command
+from app.scanners.runner import ensure_trivy_db, run_command as _run_command
 
 _FROM_RE = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?([^\s]+)(?:\s+AS\s+([^\s]+))?", re.IGNORECASE)
 _SKIP_DIRS = {".git", "node_modules", ".next", "dist", "build", "__pycache__", ".venv"}
@@ -140,8 +140,9 @@ async def scan_container(
             )
             if b_rc == 0:
                 built_any = True
+                db_flags = await ensure_trivy_db()
                 i_rc, i_out, i_err = await _run_command(
-                    ["trivy", "image", "--format", "json", "--severity", "HIGH,CRITICAL", tag],
+                    ["trivy", "image", *db_flags, "--format", "json", "--severity", "HIGH,CRITICAL", tag],
                     timeout,
                 )
                 if i_rc == 0:
@@ -154,6 +155,7 @@ async def scan_container(
             await _run_command(["docker", "rmi", "-f", tag], 30)
 
     if not built_any and dockerfiles:
+        db_flags = await ensure_trivy_db()
         base_images: list[str] = []
         for df in dockerfiles:
             for img in extract_base_images(df):
@@ -161,7 +163,7 @@ async def scan_container(
                     base_images.append(img)
         for img in base_images[:3]:
             i_rc, i_out, i_err = await _run_command(
-                ["trivy", "image", "--format", "json", "--severity", "HIGH,CRITICAL", img],
+                ["trivy", "image", *db_flags, "--format", "json", "--severity", "HIGH,CRITICAL", img],
                 timeout,
             )
             if i_rc == 0:

@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import httpx
 from app.models import Finding, Severity
-from app.scanners.runner import run_command as _run_command
+from app.scanners.runner import ensure_trivy_db, run_command as _run_command
 
 _REQ_LINE_RE = re.compile(r"^\s*([A-Za-z0-9_.-]+)")
 _NEW_PKG_THRESHOLD_DAYS = 30
@@ -211,7 +211,8 @@ async def scan_sast_and_deps(
         "--json",
         str(repo_path),
     ]
-    trivy_cmd = ["trivy", "fs", "--format", "json", "--severity", "HIGH,CRITICAL", str(repo_path)]
+    db_flags = await ensure_trivy_db()
+    trivy_cmd = ["trivy", "fs", *db_flags, "--format", "json", "--severity", "HIGH,CRITICAL", str(repo_path)]
 
     (sg_rc, sg_out, sg_err), (tv_rc, tv_out, tv_err), hall_findings = await asyncio.gather(
         _run_command(semgrep_cmd, timeout),
