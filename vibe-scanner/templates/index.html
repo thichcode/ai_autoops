@@ -103,6 +103,12 @@
     }
     .stage.active { border-color: var(--accent); color: var(--accent); background: rgba(56, 189, 248, 0.1); }
     .stage.done { border-color: var(--ok); color: var(--ok); background: rgba(34, 197, 94, 0.1); }
+    .prog-wrap { margin: 12px 0 6px; }
+    .prog-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .prog-track { width: 100%; height: 8px; border-radius: 999px; background: #0f172a; border: 1px solid var(--border); overflow: hidden; }
+    .prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), #60a5fa); transition: width 0.4s ease; }
+    .prog-fill.done { background: var(--ok); }
+    .prog-fill.err { background: var(--critical); }
     .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
     .kpi { padding: 12px; border-radius: 8px; background: #0f172a; border: 1px solid var(--border); text-align: center; }
     .kpi .num { font-size: 24px; font-weight: 700; }
@@ -186,6 +192,13 @@
             <strong id="active-repo" style="font-size:13px;word-break:break-all;"></strong>
             <span id="active-status" class="badge"></span>
           </div>
+          <div class="prog-wrap">
+            <div class="prog-head">
+              <span id="prog-label">Initializing...</span>
+              <strong id="prog-pct" style="color:var(--text);">0%</strong>
+            </div>
+            <div class="prog-track"><div id="progress-bar" class="prog-fill"></div></div>
+          </div>
           <div class="stages" id="stage-list"></div>
           <div class="kpis">
             <div class="kpi crit"><div class="num" id="kpi-crit">0</div><div class="lbl">Critical</div></div>
@@ -255,6 +268,23 @@
         else if (idx === curIdx) cls += " active";
         return `<span class="${cls}">${s}</span>`;
       }).join("");
+
+      const stagePct = { queued: 5, cloning: 15, scanning: 35, summarizing: 82, rendering: 92, completed: 100 };
+      let pct = stagePct[job.stage || job.status] ?? 10;
+      if (job.status === "running" && job.stage === "scanning" && job.created_at) {
+        const elapsed = Math.max(0, (Date.now() - Date.parse(job.created_at)) / 1000);
+        pct = Math.min(76, Math.round(35 + (elapsed / 90) * 40));
+      }
+      if (job.status === "completed") pct = 100;
+      const bar = document.getElementById("progress-bar");
+      bar.style.width = `${pct}%`;
+      bar.className = "prog-fill" + (job.status === "completed" ? " done" : job.status === "failed" ? " err" : "");
+      document.getElementById("prog-pct").textContent = `${pct}%`;
+      const elapsedSec = job.created_at ? Math.max(0, Math.round((Date.now() - Date.parse(job.created_at)) / 1000)) : 0;
+      document.getElementById("prog-label").textContent =
+        job.status === "completed" ? "Audit completed" :
+        job.status === "failed" ? "Audit failed" :
+        `Stage: ${job.stage || job.status} (${elapsedSec}s elapsed)`;
 
       const sum = job.summary || {};
       document.getElementById("kpi-crit").textContent = sum.critical_count ?? 0;
