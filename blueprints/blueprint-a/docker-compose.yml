@@ -35,6 +35,11 @@ services:
       interval: 15s
       timeout: 5s
       retries: 3
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
     restart: unless-stopped
     deploy:
       resources:
@@ -56,6 +61,10 @@ services:
       -c effective_cache_size=768MB
       -c work_mem=4MB
       -c max_connections=100
+      -c password_encryption=scram-sha-256
+      -c log_connections=on
+      -c log_disconnections=on
+      -c log_statement=ddl
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:

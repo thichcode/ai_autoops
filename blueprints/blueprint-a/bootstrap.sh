@@ -26,4 +26,12 @@ fi
 echo "[4/4] Starting Observability & Self-Healing..."
 docker compose --env-file "${SCRIPT_DIR}/.env" -f "${SHARED_DIR}/observability/docker-compose.obs.yml" up -d
 
+if [[ "${RUN_CIS_OS_HARDENING:-false}" == "true" ]]; then
+  echo "[CIS] Applying CIS Level 1 OS hardening..."
+  sudo bash "${SHARED_DIR}/cis-hardening/cis-os.sh"
+fi
+
+echo "[CIS] Running compliance check..."
+bash "${SHARED_DIR}/cis-hardening/cis-check.sh" || true
+
 echo "[OK] Blueprint A production stack is live."
