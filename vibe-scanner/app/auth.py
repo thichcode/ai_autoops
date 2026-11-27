@@ -49,14 +49,12 @@ def verify_session(secret: str, token: str) -> str | None:
 
 
 class OTPManager:
-    """In-memory single-use 6-digit OTP manager with rate-limit and lockout."""
+    """In-memory single-use 6-digit OTP manager with per-IP slots, rate-limit, and lockout."""
 
     def __init__(self, ttl_seconds: int = 300, max_attempts: int = 5) -> None:
         self.ttl_seconds = ttl_seconds
         self.max_attempts = max_attempts
-        self._active_hash: str | None = None
-        self._expires_at: float = 0.0
-        self._attempts: int = 0
+        self._active_by_ip: dict[str, tuple[str, float, int]] = {}
         self._req_buckets: dict[str, deque[float]] = defaultdict(deque)
 
     def can_request(self, client_ip: str, max_per_5m: int = 3) -> bool:
@@ -71,23 +69,28 @@ class OTPManager:
 
     def issue_otp(self, client_ip: str) -> str:
         code = f"{secrets.randbelow(1_000_000):06d}"
-        self._active_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
-        self._expires_at = time.time() + self.ttl_seconds
-        self._attempts = 0
+        code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
+        self._active_by_ip[client_ip] = (code_hash, time.time() + self.ttl_seconds, 0)
         return code
 
     def verify_otp(self, code: str) -> bool:
-        if not self._active_hash or time.time() > self._expires_at:
-            self._active_hash = None
-            return False
+        now = time.time()
         candidate = hashlib.sha256(code.strip().encode("utf-8")).hexdigest()
-        if hmac.compare_digest(candidate, self._active_hash):
-            self._active_hash = None
-            self._attempts = 0
-            return True
-        self._attempts += 1
-        if self._attempts >= self.max_attempts:
-            self._active_hash = None
+        expired = [ip for ip, (_, exp, _) in self._active_by_ip.items() if now > exp]
+        for ip in expired:
+            del self._active_by_ip[ip]
+
+        for ip, (active_hash, _, _) in list(self._active_by_ip.items()):
+            if hmac.compare_digest(candidate, active_hash):
+                del self._active_by_ip[ip]
+                return True
+
+        for ip, (active_hash, exp, attempts) in list(self._active_by_ip.items()):
+            attempts += 1
+            if attempts >= self.max_attempts:
+                del self._active_by_ip[ip]
+            else:
+                self._active_by_ip[ip] = (active_hash, exp, attempts)
         return False
 
 

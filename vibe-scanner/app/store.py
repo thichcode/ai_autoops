@@ -66,7 +66,12 @@ class ScanStore:
 
     def count_active_jobs(self) -> int:
         """Count jobs currently in queued or running state."""
-        return sum(1 for j in self.list_jobs(limit=200) if j.status in (ScanStatus.QUEUED, ScanStatus.RUNNING))
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) FROM scans WHERE json_extract(payload, '$.status') IN (?, ?)",
+                (ScanStatus.QUEUED.value, ScanStatus.RUNNING.value),
+            ).fetchone()
+        return int(row[0]) if row else 0
 
     def fail_interrupted_jobs(self) -> int:
         """Mark any leftover queued/running jobs from a previous crash/restart as failed."""

@@ -22,6 +22,12 @@ def test_otp_manager_single_use_and_lockout() -> None:
     # Single-use
     assert mgr.verify_otp(code2) is False
 
+    # Different IPs do not overwrite each other's active OTP
+    code_a = mgr.issue_otp("10.0.0.1")
+    code_b = mgr.issue_otp("10.0.0.2")
+    assert mgr.verify_otp(code_a) is True
+    assert mgr.verify_otp(code_b) is True
+
 
 def test_session_signing_roundtrip() -> None:
     token = sign_session("my-secret", "admin", ttl_seconds=60)

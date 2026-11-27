@@ -49,14 +49,13 @@ class ScanRequest(BaseModel):
     repo_url: str
     git_token: str | None = None
     client_name: str | None = None
-    turnstile_token: str | None = None
 
 
 class ToolStatus(BaseModel):
     """Execution status of an individual scanner tool in the audit."""
 
     name: str
-    status: str  # "pass" | "failed" | "skipped"
+    status: str  # "pass" | "fail" | "error" | "skipped"
     findings_count: int = 0
     detail: str = ""
 

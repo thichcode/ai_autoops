@@ -66,7 +66,22 @@ def create_app(
             except asyncio.CancelledError:
                 pass
 
-    application = FastAPI(title="Vibe-Scanner (Vibe-Audit Kit Module 1)", version="1.0.0", lifespan=lifespan)
+    application = FastAPI(title="Vibe-Scanner — Vibe-Audit Kit", version="1.0.0", lifespan=lifespan)
+
+    def _client_ip(request: Request) -> str:
+        real_ip = (request.headers.get("x-real-ip") or "").strip()
+        if real_ip:
+            return real_ip
+        xff = request.headers.get("x-forwarded-for") or ""
+        if xff:
+            return xff.split(",")[-1].strip()
+        return request.client.host if request.client else "unknown"
+
+    def _validate_scan_id(scan_id: str) -> str:
+        try:
+            return str(uuid.UUID(scan_id))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid scan ID") from exc
 
     @application.middleware("http")
     async def auth_middleware(request: Request, call_next):
@@ -134,7 +149,7 @@ def create_app(
     async def request_otp(request: Request, payload: OTPRequestPayload | None = Body(default=None)) -> dict:
         if not otp_enabled:
             raise HTTPException(status_code=400, detail="Telegram OTP is not configured")
-        client_ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "unknown")).split(",")[0].strip()
+        client_ip = _client_ip(request)
         await _verify_turnstile(payload.turnstile_token if payload else None, client_ip)
         if not otp_manager.can_request(client_ip):
             raise HTTPException(status_code=429, detail="Too many OTP requests. Please wait 5 minutes.")
@@ -187,7 +202,7 @@ def create_app(
 
     @application.post("/api/v1/scans", status_code=202)
     async def create_scan(req: ScanRequest, request: Request, background_tasks: BackgroundTasks) -> dict:
-        client_ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "unknown")).split(",")[0].strip()
+        client_ip = _client_ip(request)
         now = time.monotonic()
         bucket = rate_buckets[client_ip]
         while bucket and now - bucket[0] > 60.0:
@@ -215,24 +230,27 @@ def create_app(
 
     @application.get("/api/v1/scans/{scan_id}")
     def get_scan(scan_id: str) -> ScanJob:
-        job = store.get_job(scan_id)
+        clean_id = _validate_scan_id(scan_id)
+        job = store.get_job(clean_id)
         if job is None:
             raise HTTPException(status_code=404, detail="Scan job not found")
         return job
 
     @application.get("/api/v1/scans/{scan_id}/report.html")
     def get_report_html(scan_id: str) -> HTMLResponse:
-        report_file = cfg.DATA_DIR / "reports" / scan_id / "report.html"
+        clean_id = _validate_scan_id(scan_id)
+        report_file = cfg.DATA_DIR / "reports" / clean_id / "report.html"
         if not report_file.is_file():
             raise HTTPException(status_code=404, detail="HTML report not found")
         return HTMLResponse(content=report_file.read_text(encoding="utf-8"))
 
     @application.get("/api/v1/scans/{scan_id}/report.pdf")
     def get_report_pdf(scan_id: str) -> FileResponse:
-        report_file = cfg.DATA_DIR / "reports" / scan_id / "report.pdf"
+        clean_id = _validate_scan_id(scan_id)
+        report_file = cfg.DATA_DIR / "reports" / clean_id / "report.pdf"
         if not report_file.is_file():
             raise HTTPException(status_code=404, detail="PDF report not found")
-        return FileResponse(path=report_file, media_type="application/pdf", filename=f"vibe-audit-{scan_id}.pdf")
+        return FileResponse(path=report_file, media_type="application/pdf", filename=f"vibe-audit-{clean_id}.pdf")
 
     return application
 

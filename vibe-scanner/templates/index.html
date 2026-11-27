@@ -158,7 +158,7 @@
   <div class="container">
     <header>
       <div class="brand">
-        <h1>Vibe-Audit Kit <span class="badge running">Module 1</span></h1>
+        <h1>Vibe-Audit Kit</h1>
         <p>Automated Security, AI Hallucination &amp; Production Readiness Scanner</p>
       </div>
       <div class="pill-row" id="health-pills">
@@ -286,9 +286,15 @@
         const res = await fetch("/health");
         const data = await res.json();
         const row = document.getElementById("health-pills");
-        row.innerHTML = Object.entries(data.tools || {}).map(([name, ok]) =>
-          `<span class="tool-pill"><span class="dot ${ok ? "on" : ""}"></span>${name}</span>`
-        ).join("");
+        row.replaceChildren();
+        for (const [name, ok] of Object.entries(data.tools || {})) {
+          const pill = document.createElement("span");
+          pill.className = "tool-pill";
+          const dot = document.createElement("span");
+          dot.className = "dot" + (ok ? " on" : "");
+          pill.append(dot, document.createTextNode(name));
+          row.appendChild(pill);
+        }
       } catch (_) {}
     }
 
@@ -372,26 +378,98 @@
         const res = await fetch("/api/v1/scans?limit=15");
         const jobs = await res.json();
         const body = document.getElementById("history-body");
+        body.replaceChildren();
         if (!jobs.length) {
-          body.innerHTML = `<tr><td colspan="5" class="muted">No audits recorded yet.</td></tr>`;
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.colSpan = 5;
+          td.className = "muted";
+          td.textContent = "No audits recorded yet.";
+          tr.appendChild(td);
+          body.appendChild(tr);
           return;
         }
-        body.innerHTML = jobs.map(j => {
+        const safeStatus = (st) => (["queued", "running", "completed", "failed"].includes(st) ? st : "queued");
+        for (const j of jobs) {
           const s = j.summary || { critical_count: "-", high_count: "-", medium_count: "-" };
-          const repoEsc = encodeURIComponent(j.repo_url || "");
-          const clientEsc = encodeURIComponent(j.client_name || "");
-          const rescanBtn = `<button type="button" onclick="rescanRepo(decodeURIComponent('${repoEsc}'), decodeURIComponent('${clientEsc}'))" style="width:auto;padding:4px 10px;font-size:11px;margin-left:8px;background:#1e293b;color:#38bdf8;border:1px solid #334155;">Rescan</button>`;
-          const links = j.status === "completed"
-            ? `<a href="/api/v1/scans/${j.scan_id}/report.html" target="_blank" style="color:#38bdf8;margin-right:8px;">HTML</a><a href="/api/v1/scans/${j.scan_id}/report.pdf" target="_blank" style="color:#4ade80;">PDF</a>${rescanBtn}`
-            : `<a href="#" onclick="watchScan('${j.scan_id}');return false;" style="color:#94a3b8;">Track</a>${rescanBtn}`;
-          return `<tr>
-            <td><a href="#" onclick="watchScan('${j.scan_id}');return false;" style="color:#f8fafc;text-decoration:none;font-weight:500;">${j.client_name || j.repo_url}</a><div class="muted">${j.repo_url}</div></td>
-            <td><span class="badge ${j.status}">${j.status}</span></td>
-            <td><strong style="color:#ef4444">${s.critical_count}</strong> / <strong style="color:#f97316">${s.high_count}</strong> / <strong style="color:#eab308">${s.medium_count}</strong></td>
-            <td class="muted">${(j.created_at || "").slice(0, 19).replace("T", " ")}</td>
-            <td>${links}</td>
-          </tr>`;
-        }).join("");
+          const tr = document.createElement("tr");
+
+          const tdRepo = document.createElement("td");
+          const repoLink = document.createElement("a");
+          repoLink.href = "#";
+          repoLink.style.cssText = "color:#f8fafc;text-decoration:none;font-weight:500;";
+          repoLink.textContent = j.client_name || j.repo_url || "";
+          repoLink.addEventListener("click", (e) => {
+            e.preventDefault();
+            watchScan(j.scan_id);
+          });
+          const repoSub = document.createElement("div");
+          repoSub.className = "muted";
+          repoSub.textContent = j.repo_url || "";
+          tdRepo.append(repoLink, repoSub);
+
+          const tdStatus = document.createElement("td");
+          const badge = document.createElement("span");
+          badge.className = `badge ${safeStatus(j.status)}`;
+          badge.textContent = j.status || "";
+          tdStatus.appendChild(badge);
+
+          const tdCounts = document.createElement("td");
+          const cCrit = document.createElement("strong");
+          cCrit.style.color = "#ef4444";
+          cCrit.textContent = String(s.critical_count ?? "-");
+          const cHigh = document.createElement("strong");
+          cHigh.style.color = "#f97316";
+          cHigh.textContent = String(s.high_count ?? "-");
+          const cMed = document.createElement("strong");
+          cMed.style.color = "#eab308";
+          cMed.textContent = String(s.medium_count ?? "-");
+          tdCounts.append(cCrit, " / ", cHigh, " / ", cMed);
+
+          const tdTime = document.createElement("td");
+          tdTime.className = "muted";
+          tdTime.textContent = (j.created_at || "").slice(0, 19).replace("T", " ");
+
+          const tdActions = document.createElement("td");
+          if (j.status === "completed") {
+            const aHtml = document.createElement("a");
+            aHtml.href = `/api/v1/scans/${encodeURIComponent(j.scan_id)}/report.html`;
+            aHtml.target = "_blank";
+            aHtml.style.cssText = "color:#38bdf8;margin-right:8px;";
+            aHtml.textContent = "HTML";
+            const aPdf = document.createElement("a");
+            aPdf.href = `/api/v1/scans/${encodeURIComponent(j.scan_id)}/report.pdf`;
+            aPdf.target = "_blank";
+            aPdf.style.color = "#4ade80";
+            aPdf.textContent = "PDF";
+            tdActions.append(aHtml, aPdf);
+          } else {
+            const aTrack = document.createElement("a");
+            aTrack.href = "#";
+            aTrack.style.color = "#94a3b8";
+            aTrack.textContent = "Track";
+            aTrack.addEventListener("click", (e) => {
+              e.preventDefault();
+              watchScan(j.scan_id);
+            });
+            tdActions.appendChild(aTrack);
+          }
+          const rescanBtn = document.createElement("button");
+          rescanBtn.type = "button";
+          rescanBtn.textContent = "Rescan";
+          rescanBtn.style.cssText = "width:auto;padding:4px 10px;font-size:11px;margin-left:8px;background:#1e293b;color:#38bdf8;border:1px solid #334155;";
+          rescanBtn.addEventListener("click", () => rescanRepo(j.repo_url || "", j.client_name || ""));
+          tdActions.appendChild(rescanBtn);
+
+          tr.append(tdRepo, tdStatus, tdCounts, tdTime, tdActions);
+          body.appendChild(tr);
+        }
+        if (!pollTimer) {
+          const active = jobs.find((j) => j.status === "running" || j.status === "queued");
+          if (active) {
+            watchScan(active.scan_id);
+          }
+        }
       } catch (_) {}
     }
 
