@@ -146,6 +146,12 @@
     .badge.failed { background: rgba(239, 68, 68, 0.15); color: #f87171; }
     .muted { color: var(--muted); font-size: 12px; }
     .error-box { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; padding: 10px; border-radius: 8px; font-size: 13px; margin-top: 10px; }
+    .pipeline-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 10px; }
+    @media (max-width: 900px) { .pipeline-grid { grid-template-columns: repeat(2, 1fr); } }
+    .step-card { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    .step-num { font-size: 11px; font-weight: 700; color: var(--accent); text-transform: uppercase; margin-bottom: 4px; }
+    .step-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+    .step-desc { font-size: 11px; color: var(--muted); line-height: 1.45; }
   </style>
 </head>
 <body>
@@ -214,6 +220,40 @@
         </div>
       </section>
     </div>
+
+    <section class="card" style="margin-bottom:24px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <h2 style="margin:0;">Audit Pipeline &amp; Quality Gates</h2>
+        <span class="muted">Automated 5-stage security &amp; production readiness workflow</span>
+      </div>
+      <div class="pipeline-grid">
+        <div class="step-card">
+          <div class="step-num">Step 1 &middot; Clone</div>
+          <div class="step-title">SSRF-Safe Git Clone</div>
+          <div class="step-desc">Validates public URL, blocks private IPs, and clones full commit history for deep inspection.</div>
+        </div>
+        <div class="step-card">
+          <div class="step-num">Step 2 &middot; Secrets</div>
+          <div class="step-title">Secrets &amp; Env Leaks</div>
+          <div class="step-desc">Gitleaks + TruffleHog + <code>NEXT_PUBLIC_</code> / <code>VITE_</code> scan (skips test fixtures). Gate: <strong>0</strong> leaks.</div>
+        </div>
+        <div class="step-card">
+          <div class="step-num">Step 3 &middot; Code &amp; Deps</div>
+          <div class="step-title">SAST, CVEs &amp; AI Packages</div>
+          <div class="step-desc">Semgrep OWASP + Trivy FS + NPM/PyPI hallucination check. Gate: <strong>0</strong> Critical/High.</div>
+        </div>
+        <div class="step-card">
+          <div class="step-num">Step 4 &middot; Infra &amp; Quality</div>
+          <div class="step-title">Container, BaaS &amp; SonarQube</div>
+          <div class="step-desc">Dockerfile/Image CVEs, Supabase RLS probe, SonarQube (Gate: <strong>Blocker+Critical+Hotspot = 0</strong>).</div>
+        </div>
+        <div class="step-card">
+          <div class="step-num">Step 5 &middot; Report</div>
+          <div class="step-title">AI Red-Team &amp; PDF</div>
+          <div class="step-desc">Secret-masked LLM executive summary, Scan Coverage table, and exportable HTML/PDF report.</div>
+        </div>
+      </div>
+    </section>
 
     <section class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
