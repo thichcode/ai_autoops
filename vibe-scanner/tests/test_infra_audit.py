@@ -33,6 +33,7 @@ def test_evaluate_windows_cis_evidence() -> None:
     ev = InfraEvidence(
         os_type="windows",
         hostname="WIN-PROD-01",
+        win_is_admin=True,
         win_firewall_profiles={"Domain": True, "Public": False, "Private": True},
         win_defender_enabled=False,
         win_smbv1_enabled=True,
@@ -46,6 +47,23 @@ def test_evaluate_windows_cis_evidence() -> None:
     assert statuses[0].name == "CIS Windows Host Hardening"
     assert statuses[0].status == "fail"
     assert len(findings) == 4
+
+
+def test_evaluate_windows_missing_telemetry_reports_error() -> None:
+    ev = InfraEvidence(
+        os_type="windows",
+        hostname="WIN-NONADMIN",
+        win_is_admin=False,
+        win_firewall_profiles={"Domain": True, "Public": True, "Private": True},
+        win_defender_enabled=True,
+        win_smbv1_enabled=None,
+        win_rdp_enabled=False,
+    )
+    findings, statuses, summary = evaluate_infra_evidence(ev)
+    assert summary.medium_count == 1
+    assert statuses[0].status == "error"
+    assert "SMBv1" in statuses[0].detail
+    assert "Run as Administrator" in findings[0].remediation
 
 
 def test_infra_audit_token_and_intake_lifecycle(tmp_path: Path) -> None:

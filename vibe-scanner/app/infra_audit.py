@@ -17,6 +17,7 @@ class InfraEvidence(BaseModel):
     fail2ban_active: str = ""
     ufw_status: str = ""
     # Windows CIS fields
+    win_is_admin: bool | None = None
     win_firewall_profiles: dict[str, bool] = Field(default_factory=dict)
     win_defender_enabled: bool | None = None
     win_smbv1_enabled: bool | None = None
@@ -102,21 +103,28 @@ def _eval_linux_os(ev: InfraEvidence) -> list[Finding]:
     return out
 
 
-def _eval_windows_os(ev: InfraEvidence) -> list[Finding]:
+def _eval_windows_os(ev: InfraEvidence) -> tuple[list[Finding], list[str]]:
     out: list[Finding] = []
-    disabled_fw = [k for k, enabled in ev.win_firewall_profiles.items() if not enabled]
-    if disabled_fw:
-        out.append(
-            Finding(
-                layer="infra",
-                severity=Severity.HIGH,
-                title=f"CIS Windows: Windows Firewall disabled on profile(s): {', '.join(disabled_fw)}",
-                file_path="NetFirewallProfile",
-                evidence=", ".join(f"{k}=False" for k in disabled_fw),
-                remediation="Enable all firewall profiles: Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True.",
+    missing: list[str] = []
+
+    if not ev.win_firewall_profiles:
+        missing.append("Firewall")
+    else:
+        disabled_fw = [k for k, enabled in ev.win_firewall_profiles.items() if not enabled]
+        if disabled_fw:
+            out.append(
+                Finding(
+                    layer="infra",
+                    severity=Severity.HIGH,
+                    title=f"CIS Windows: Windows Firewall disabled on profile(s): {', '.join(disabled_fw)}",
+                    file_path="NetFirewallProfile",
+                    evidence=", ".join(f"{k}=False" for k in disabled_fw),
+                    remediation="Enable all firewall profiles: Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True.",
+                )
             )
-        )
-    if ev.win_defender_enabled is False:
+    if ev.win_defender_enabled is None:
+        missing.append("Defender")
+    elif ev.win_defender_enabled is False:
         out.append(
             Finding(
                 layer="infra",
@@ -127,7 +135,9 @@ def _eval_windows_os(ev: InfraEvidence) -> list[Finding]:
                 remediation="Enable real-time protection: Set-MpPreference -DisableRealtimeMonitoring $false.",
             )
         )
-    if ev.win_smbv1_enabled is True:
+    if ev.win_smbv1_enabled is None:
+        missing.append("SMBv1")
+    elif ev.win_smbv1_enabled is True:
         out.append(
             Finding(
                 layer="infra",
@@ -138,7 +148,9 @@ def _eval_windows_os(ev: InfraEvidence) -> list[Finding]:
                 remediation="Disable SMBv1: Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force.",
             )
         )
-    if ev.win_rdp_enabled is True and ev.win_rdp_nla is False:
+    if ev.win_rdp_enabled is None:
+        missing.append("RDP")
+    elif ev.win_rdp_enabled is True and ev.win_rdp_nla is False:
         out.append(
             Finding(
                 layer="infra",
@@ -149,13 +161,28 @@ def _eval_windows_os(ev: InfraEvidence) -> list[Finding]:
                 remediation="Enable NLA on RDP or restrict RDP behind VPN / Bastion.",
             )
         )
-    return out
+    if missing:
+        out.append(
+            Finding(
+                layer="infra",
+                severity=Severity.MEDIUM,
+                title=f"CIS Windows: Incomplete host telemetry ({', '.join(missing)})",
+                file_path="PowerShell",
+                evidence=f"win_is_admin={ev.win_is_admin}; unreadable={','.join(missing)}",
+                remediation="Re-run the audit command in an elevated PowerShell (Run as Administrator).",
+            )
+        )
+    return out, missing
 
 
 def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[ToolStatus], AuditSummary]:
     """Evaluate raw OS, Docker, and K8s evidence server-side against CIS/production rules."""
     is_windows = ev.os_type.strip().lower() == "windows"
-    os_findings = _eval_windows_os(ev) if is_windows else _eval_linux_os(ev)
+    win_missing: list[str] = []
+    if is_windows:
+        os_findings, win_missing = _eval_windows_os(ev)
+    else:
+        os_findings = _eval_linux_os(ev)
 
     docker_findings: list[Finding] = []
     for line in ev.docker_ps:
@@ -241,16 +268,23 @@ def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[Tool
             )
 
     findings = [*os_findings, *docker_findings, *k8s_findings]
+    os_has_fail = any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in os_findings)
+    os_status = "fail" if os_has_fail else ("error" if win_missing else "pass")
+    os_detail = (
+        f"Incomplete checks ({', '.join(win_missing)}) — run PowerShell as Administrator"
+        if win_missing
+        else (
+            "Server-verified from Firewall, Defender, SMBv1 & RDP/NLA state"
+            if is_windows
+            else "Server-verified from raw sysctl, sshd -T & systemd output"
+        )
+    )
     tool_statuses = [
         ToolStatus(
             name="CIS Windows Host Hardening" if is_windows else "CIS OS & SSH Hardening",
-            status="fail" if any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in os_findings) else "pass",
+            status=os_status,
             findings_count=len(os_findings),
-            detail=(
-                "Server-verified from Firewall, Defender, SMBv1 & RDP/NLA state"
-                if is_windows
-                else "Server-verified from raw sysctl, sshd -T & systemd output"
-            ),
+            detail=os_detail,
         ),
         ToolStatus(
             name="Docker Runtime Hardening",
@@ -418,6 +452,10 @@ if ([string]::IsNullOrWhiteSpace($Token)) {{
 
 $Hostname = $env:COMPUTERNAME
 $OsCaption = try {{ (Get-CimInstance Win32_OperatingSystem).Caption }} catch {{ "Windows" }}
+$IsAdmin = try {{ ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }} catch {{ $false }}
+if (-not $IsAdmin) {{
+  Write-Warning "[Vibe-Audit] Not running as Administrator; some CIS checks (SMBv1) may report incomplete."
+}}
 
 $FwProfiles = @{{}}
 try {{
@@ -458,6 +496,7 @@ $Payload = @{{
     os_type = "windows"
     hostname = $Hostname
     os_release = $OsCaption
+    win_is_admin = $IsAdmin
     win_firewall_profiles = $FwProfiles
     win_defender_enabled = $DefenderEnabled
     win_smbv1_enabled = $Smbv1Enabled
