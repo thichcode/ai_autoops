@@ -34,9 +34,9 @@
       justify-content: space-between;
       align-items: center;
       gap: 16px;
-      padding-bottom: 20px;
+      padding-bottom: 18px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 28px;
+      margin-bottom: 20px;
     }
     .brand h1 { margin: 0; font-size: 22px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; }
     .brand p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
@@ -54,6 +54,55 @@
     }
     .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
     .dot.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .nav-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+    .nav-tab {
+      width: auto;
+      padding: 8px 16px;
+      border-radius: 8px;
+      background: rgba(17, 24, 39, 0.75);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .nav-tab.active {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+      background: #0f172a;
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .mode-btn {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      border: none;
+    }
+    .mode-btn.active {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid #334155;
+    }
     .grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px; margin-bottom: 24px; }
     @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
     .card {
@@ -146,7 +195,7 @@
     .badge.failed { background: rgba(239, 68, 68, 0.15); color: #f87171; }
     .muted { color: var(--muted); font-size: 12px; }
     .error-box { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; padding: 10px; border-radius: 8px; font-size: 13px; margin-top: 10px; }
-    .pipeline-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 10px; }
+    .pipeline-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; }
     @media (max-width: 900px) { .pipeline-grid { grid-template-columns: repeat(2, 1fr); } }
     .step-card { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
     .step-num { font-size: 11px; font-weight: 700; color: var(--accent); text-transform: uppercase; margin-bottom: 4px; }
@@ -177,6 +226,7 @@
       border: 1px solid #334155;
       font-weight: 600;
     }
+    .guide-list { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); line-height: 1.7; }
   </style>
 </head>
 <body>
@@ -184,223 +234,263 @@
     <header>
       <div class="brand">
         <h1>Vibe-Audit Kit</h1>
-        <p>Automated Security, AI Hallucination &amp; Production Readiness Scanner</p>
+        <p>Automated Security, AI Hallucination &amp; Production Readiness Console</p>
       </div>
-      <div class="pill-row" id="health-pills">
-        <span class="tool-pill"><span class="dot"></span>Loading tools...</span>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div class="pill-row" id="health-pills">
+          <span class="tool-pill"><span class="dot"></span>Loading tools...</span>
+        </div>
+        {% if otp_enabled %}
+        <button type="button" onclick="logout()" style="width:auto;padding:6px 12px;font-size:12px;background:#1e293b;color:#f8fafc;border:1px solid #334155;">Sign Out</button>
+        {% endif %}
       </div>
-      {% if otp_enabled %}
-      <button type="button" onclick="logout()" style="width:auto;padding:6px 12px;font-size:12px;background:#1e293b;color:#f8fafc;border:1px solid #334155;">Sign Out</button>
-      {% endif %}
     </header>
 
-    <div class="grid">
-      <section class="card">
-        <h2>Start Repository Audit</h2>
-        <form id="scan-form">
-          <label for="repo_url">GitHub / GitLab Repository URL *</label>
-          <input id="repo_url" type="url" required placeholder="https://github.com/owner/vibe-app" />
-          <div class="row-2">
-            <div>
-              <label for="client_name">Client / Project Name</label>
-              <input id="client_name" type="text" placeholder="e.g. FinTech MVP" />
-            </div>
-            <div>
-              <label for="git_token">Git Access Token (Private Repo)</label>
-              <input id="git_token" type="password" placeholder="ghp_... (optional)" />
+    <nav class="nav-tabs" aria-label="Workspace views">
+      <button type="button" class="nav-tab active" data-tab="tab-audit" onclick="switchTab('tab-audit', this)">1. Audit &amp; Reports</button>
+      <button type="button" class="nav-tab" data-tab="tab-pipeline" onclick="switchTab('tab-pipeline', this)">2. Audit Pipeline &amp; Gates</button>
+      <button type="button" class="nav-tab" data-tab="tab-blueprints" onclick="switchTab('tab-blueprints', this)">3. Hardening Blueprints &amp; CI</button>
+    </nav>
+
+    <div id="tab-audit" class="tab-pane active">
+      <div class="grid">
+        <section class="card">
+          <h2>Start New Audit</h2>
+          <div class="mode-switch">
+            <button type="button" id="mode-git-btn" class="mode-btn active" onclick="switchMode('git')">Git Repository</button>
+            <button type="button" id="mode-infra-btn" class="mode-btn" onclick="switchMode('infra')">Server / K8s Host</button>
+          </div>
+
+          <div id="mode-git-panel">
+            <form id="scan-form">
+              <label for="repo_url">GitHub / GitLab Repository URL *</label>
+              <input id="repo_url" type="url" required placeholder="https://github.com/owner/vibe-app" />
+              <div class="row-2">
+                <div>
+                  <label for="client_name">Client / Project Name</label>
+                  <input id="client_name" type="text" placeholder="e.g. FinTech MVP" />
+                </div>
+                <div>
+                  <label for="git_token">Git Access Token (Private Repo)</label>
+                  <input id="git_token" type="password" placeholder="ghp_... (optional)" />
+                </div>
+              </div>
+              <button id="submit-btn" type="submit">Scan &amp; Generate Report</button>
+            </form>
+            <div id="form-error" class="error-box" style="display:none;"></div>
+          </div>
+
+          <div id="mode-infra-panel" style="display:none;">
+            <p class="muted" style="margin-top:0;">Generate a 30-minute single-use command for your client to run on their Linux VPS or K8s jumpbox. Raw host evidence is evaluated server-side and saved to Recent Audits.</p>
+            <label for="infra_client_name">Client / Environment Name</label>
+            <input id="infra_client_name" type="text" placeholder="e.g. Acme Prod VPS" />
+            <button id="infra-btn" type="button" onclick="generateInfraToken()">Generate 1-Time Audit Command</button>
+            <div id="infra-error" class="error-box" style="display:none;"></div>
+            <div id="infra-cmd-wrap" style="display:none;margin-top:12px;">
+              <label>Run on target Linux VPS / K8s jumpbox:</label>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <div id="infra-cmd-box" class="bp-cmd" style="flex:1;margin:0;"></div>
+                <button type="button" class="copy-btn" style="padding:9px 12px;font-size:12px;" onclick="copyCmd(this, document.getElementById('infra-cmd-box').textContent)">Copy</button>
+              </div>
             </div>
           </div>
-          <button id="submit-btn" type="submit">Scan &amp; Generate Report</button>
-        </form>
-        <div id="form-error" class="error-box" style="display:none;"></div>
-      </section>
+        </section>
+
+        <section class="card">
+          <h2>Live Scan Progress &amp; Summary</h2>
+          <div id="active-empty">
+            <div class="muted">How to run an audit:</div>
+            <ol class="guide-list">
+              <li>Choose <strong>Git Repository</strong> (code, secrets, CVEs, SonarQube, Docker) or <strong>Server / K8s Host</strong> (CIS OS, SSH, Docker, K8s policies).</li>
+              <li>Start the scan or run the generated one-time command on your target host.</li>
+              <li>Review the severity summary and export the client-ready <strong>HTML / PDF</strong> report.</li>
+            </ol>
+          </div>
+          <div id="active-panel" style="display:none;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <strong id="active-repo" style="font-size:13px;word-break:break-all;"></strong>
+              <span id="active-status" class="badge"></span>
+            </div>
+            <div class="prog-wrap">
+              <div class="prog-head">
+                <span id="prog-label">Initializing...</span>
+                <strong id="prog-pct" style="color:var(--text);">0%</strong>
+              </div>
+              <div class="prog-track"><div id="progress-bar" class="prog-fill"></div></div>
+            </div>
+            <div class="stages" id="stage-list"></div>
+            <div class="kpis">
+              <div class="kpi crit"><div class="num" id="kpi-crit">0</div><div class="lbl">Critical</div></div>
+              <div class="kpi high"><div class="num" id="kpi-high">0</div><div class="lbl">High</div></div>
+              <div class="kpi med"><div class="num" id="kpi-med">0</div><div class="lbl">Medium</div></div>
+            </div>
+            <div id="active-summary" class="muted" style="line-height:1.5;color:#cbd5e1;"></div>
+            <div id="active-error" class="error-box" style="display:none;"></div>
+            <div class="actions" id="active-actions" style="display:none;">
+              <a id="link-html" class="btn-link primary" target="_blank">Open HTML Report</a>
+              <a id="link-pdf" class="btn-link" target="_blank">Download PDF</a>
+            </div>
+          </div>
+        </section>
+      </div>
 
       <section class="card">
-        <h2>Live Scan Progress &amp; Summary</h2>
-        <div id="active-empty" class="muted">No scan selected. Enter a repository URL on the left or pick one from recent audits below.</div>
-        <div id="active-panel" style="display:none;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <strong id="active-repo" style="font-size:13px;word-break:break-all;"></strong>
-            <span id="active-status" class="badge"></span>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h2 style="margin:0;">Recent Audits</h2>
+          <a href="/docs" target="_blank" class="muted" style="text-decoration:none;">Swagger API Docs &rarr;</a>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Repository / Host</th>
+              <th>Status</th>
+              <th>Critical / High / Medium</th>
+              <th>Timestamp (UTC)</th>
+              <th>Reports</th>
+            </tr>
+          </thead>
+          <tbody id="history-body">
+            <tr><td colspan="5" class="muted">Loading...</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+
+    <div id="tab-pipeline" class="tab-pane">
+      <section class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <h2 style="margin:0;">Audit Pipeline &amp; Quality Gates</h2>
+          <span class="muted">Automated 5-stage security &amp; production readiness workflow</span>
+        </div>
+        <div class="pipeline-grid">
+          <div class="step-card">
+            <div class="step-num">Step 1 &middot; Clone</div>
+            <div class="step-title">SSRF-Safe Git Clone</div>
+            <div class="step-desc">Validates public URL, blocks private IPs, and clones full commit history for deep inspection.</div>
           </div>
-          <div class="prog-wrap">
-            <div class="prog-head">
-              <span id="prog-label">Initializing...</span>
-              <strong id="prog-pct" style="color:var(--text);">0%</strong>
-            </div>
-            <div class="prog-track"><div id="progress-bar" class="prog-fill"></div></div>
+          <div class="step-card">
+            <div class="step-num">Step 2 &middot; Secrets</div>
+            <div class="step-title">Secrets &amp; Env Leaks</div>
+            <div class="step-desc">Gitleaks + TruffleHog + <code>NEXT_PUBLIC_</code> / <code>VITE_</code> scan (skips test fixtures). Gate: <strong>0</strong> leaks.</div>
           </div>
-          <div class="stages" id="stage-list"></div>
-          <div class="kpis">
-            <div class="kpi crit"><div class="num" id="kpi-crit">0</div><div class="lbl">Critical</div></div>
-            <div class="kpi high"><div class="num" id="kpi-high">0</div><div class="lbl">High</div></div>
-            <div class="kpi med"><div class="num" id="kpi-med">0</div><div class="lbl">Medium</div></div>
+          <div class="step-card">
+            <div class="step-num">Step 3 &middot; Code &amp; Deps</div>
+            <div class="step-title">SAST, CVEs &amp; AI Packages</div>
+            <div class="step-desc">Semgrep OWASP + Trivy FS + NPM/PyPI hallucination check. Gate: <strong>0</strong> Critical/High.</div>
           </div>
-          <div id="active-summary" class="muted" style="line-height:1.5;"></div>
-          <div id="active-error" class="error-box" style="display:none;"></div>
-          <div class="actions" id="active-actions" style="display:none;">
-            <a id="link-html" class="btn-link" target="_blank">View HTML Report</a>
-            <a id="link-pdf" class="btn-link primary" target="_blank">Download PDF Report</a>
+          <div class="step-card">
+            <div class="step-num">Step 4 &middot; Infra &amp; Quality</div>
+            <div class="step-title">Container, BaaS &amp; SonarQube</div>
+            <div class="step-desc">Dockerfile/Image CVEs, Supabase RLS probe, SonarQube (Gate: <strong>Blocker+Critical+Hotspot = 0</strong>).</div>
+          </div>
+          <div class="step-card">
+            <div class="step-num">Step 5 &middot; Report</div>
+            <div class="step-title">AI Red-Team &amp; PDF</div>
+            <div class="step-desc">Secret-masked LLM executive summary, Scan Coverage table, and exportable HTML/PDF report.</div>
           </div>
         </div>
       </section>
     </div>
 
-    <section class="card" style="margin-bottom:24px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        <h2 style="margin:0;">Audit Pipeline &amp; Quality Gates</h2>
-        <span class="muted">Automated 5-stage security &amp; production readiness workflow</span>
-      </div>
-      <div class="pipeline-grid">
-        <div class="step-card">
-          <div class="step-num">Step 1 &middot; Clone</div>
-          <div class="step-title">SSRF-Safe Git Clone</div>
-          <div class="step-desc">Validates public URL, blocks private IPs, and clones full commit history for deep inspection.</div>
+    <div id="tab-blueprints" class="tab-pane">
+      <section class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <h2 style="margin:0;">Production Hardening Blueprints &amp; CI Guardrails</h2>
+          <span class="muted">Clone the <code>ai_ops</code> repository on your target Linux VPS or CI runner before executing</span>
         </div>
-        <div class="step-card">
-          <div class="step-num">Step 2 &middot; Secrets</div>
-          <div class="step-title">Secrets &amp; Env Leaks</div>
-          <div class="step-desc">Gitleaks + TruffleHog + <code>NEXT_PUBLIC_</code> / <code>VITE_</code> scan (skips test fixtures). Gate: <strong>0</strong> leaks.</div>
-        </div>
-        <div class="step-card">
-          <div class="step-num">Step 3 &middot; Code &amp; Deps</div>
-          <div class="step-title">SAST, CVEs &amp; AI Packages</div>
-          <div class="step-desc">Semgrep OWASP + Trivy FS + NPM/PyPI hallucination check. Gate: <strong>0</strong> Critical/High.</div>
-        </div>
-        <div class="step-card">
-          <div class="step-num">Step 4 &middot; Infra &amp; Quality</div>
-          <div class="step-title">Container, BaaS &amp; SonarQube</div>
-          <div class="step-desc">Dockerfile/Image CVEs, Supabase RLS probe, SonarQube (Gate: <strong>Blocker+Critical+Hotspot = 0</strong>).</div>
-        </div>
-        <div class="step-card">
-          <div class="step-num">Step 5 &middot; Report</div>
-          <div class="step-title">AI Red-Team &amp; PDF</div>
-          <div class="step-desc">Secret-masked LLM executive summary, Scan Coverage table, and exportable HTML/PDF report.</div>
-        </div>
-      </div>
-    </section>
-
-    <section class="card" style="margin-bottom:24px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        <h2 style="margin:0;">Production Hardening Blueprints &amp; CI Guardrails</h2>
-        <span class="muted">Run on target Linux VPS, Kubernetes cluster, or CI/CD pipeline</span>
-      </div>
-      <div class="bp-grid">
-        <div class="bp-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <div class="step-num" style="margin:0;">Blueprint A &middot; Single VPS</div>
-            <button type="button" class="copy-btn" onclick="copyCmd(this, 'cd blueprints/blueprint-a && cp .env.example .env && RUN_CIS_OS_HARDENING=true ./bootstrap.sh')">Copy</button>
-          </div>
-          <div class="step-title">Docker Production + CIS Stack</div>
-          <div class="step-desc">Deploys Caddy HTTPS, hardened App/Postgres/Redis, LiteLLM AI Cost-Guard, Cloudflare Tunnel, Prometheus/Loki, and CIS Level 1 checks.</div>
-          <div class="bp-cmd">cd blueprints/blueprint-a
+        <div class="bp-grid">
+          <div class="bp-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <div class="step-num" style="margin:0;">Blueprint A &middot; Single VPS</div>
+              <button type="button" class="copy-btn" onclick="copyCmd(this, 'cd blueprints/blueprint-a && cp .env.example .env && RUN_CIS_OS_HARDENING=true ./bootstrap.sh')">Copy</button>
+            </div>
+            <div class="step-title">Docker Production + CIS Stack</div>
+            <div class="step-desc">Deploys Caddy HTTPS, hardened App/Postgres/Redis, LiteLLM AI Cost-Guard, Cloudflare Tunnel, Prometheus/Loki, and CIS Level 1 checks.</div>
+            <div class="bp-cmd">cd blueprints/blueprint-a
 cp .env.example .env
 RUN_CIS_OS_HARDENING=true ./bootstrap.sh</div>
-        </div>
-
-        <div class="bp-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <div class="step-num" style="margin:0;">Blueprint B &middot; Kubernetes</div>
-            <button type="button" class="copy-btn" onclick="copyCmd(this, 'cd blueprints/blueprint-b && terraform init && terraform apply')">Copy</button>
           </div>
-          <div class="step-title">Terraform + K8s Cluster</div>
-          <div class="step-desc">Provisions namespace, multi-replica web/worker deployments, CPU/RAM limits, and liveness probes via your active kubeconfig.</div>
-          <div class="bp-cmd">cd blueprints/blueprint-b
+
+          <div class="bp-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <div class="step-num" style="margin:0;">Blueprint B &middot; Kubernetes</div>
+              <button type="button" class="copy-btn" onclick="copyCmd(this, 'cd blueprints/blueprint-b && terraform init && terraform apply')">Copy</button>
+            </div>
+            <div class="step-title">Terraform + K8s Cluster</div>
+            <div class="step-desc">Provisions namespace, multi-replica web/worker deployments, CPU/RAM limits, and liveness probes via your active kubeconfig.</div>
+            <div class="bp-cmd">cd blueprints/blueprint-b
 terraform init
 terraform apply -var="app_image=..."</div>
-        </div>
-
-        <div class="bp-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <div class="step-num" style="margin:0;">CIS Hardening &middot; OS &amp; DB</div>
-            <button type="button" class="copy-btn" onclick="copyCmd(this, 'sudo bash blueprints/shared/cis-hardening/cis-os.sh --dry-run && bash blueprints/shared/cis-hardening/cis-check.sh')">Copy</button>
           </div>
-          <div class="step-title">CIS Level 1 Audit &amp; Remediation</div>
-          <div class="step-desc">Audits &amp; hardens Ubuntu sysctl, SSH, fail2ban, Docker daemon, and PostgreSQL (<code>scram-sha-256</code>, non-exposed 5432).</div>
-          <div class="bp-cmd">sudo bash blueprints/shared/cis-hardening/cis-os.sh --dry-run
+
+          <div class="bp-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <div class="step-num" style="margin:0;">CIS Hardening &middot; OS &amp; DB</div>
+              <button type="button" class="copy-btn" onclick="copyCmd(this, 'sudo bash blueprints/shared/cis-hardening/cis-os.sh --dry-run && bash blueprints/shared/cis-hardening/cis-check.sh')">Copy</button>
+            </div>
+            <div class="step-title">CIS Level 1 Audit &amp; Remediation</div>
+            <div class="step-desc">Audits &amp; hardens Ubuntu sysctl, SSH, fail2ban, Docker daemon, and PostgreSQL (<code>scram-sha-256</code>, non-exposed 5432).</div>
+            <div class="bp-cmd">sudo bash blueprints/shared/cis-hardening/cis-os.sh --dry-run
 bash blueprints/shared/cis-hardening/cis-check.sh</div>
-        </div>
-
-        <div class="bp-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <div class="step-num" style="margin:0;">Backup &amp; 10s Rollback</div>
-            <button type="button" class="copy-btn" onclick="copyCmd(this, 'bash blueprints/shared/backup-rollback/backup.sh && bash blueprints/shared/backup-rollback/verify-restore.sh')">Copy</button>
           </div>
-          <div class="step-title">Automated Backup &amp; Restore Drill</div>
-          <div class="step-desc">Runs <code>pg_dump</code> backups, verifies restore integrity into an isolated check, and supports instant image rollback via <code>rollback-10s.sh</code>.</div>
-          <div class="bp-cmd">bash blueprints/shared/backup-rollback/backup.sh
+
+          <div class="bp-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <div class="step-num" style="margin:0;">Backup &amp; 10s Rollback</div>
+              <button type="button" class="copy-btn" onclick="copyCmd(this, 'bash blueprints/shared/backup-rollback/backup.sh && bash blueprints/shared/backup-rollback/verify-restore.sh')">Copy</button>
+            </div>
+            <div class="step-title">Automated Backup &amp; Restore Drill</div>
+            <div class="step-desc">Runs <code>pg_dump</code> backups, verifies restore integrity into an isolated check, and supports instant image rollback via <code>rollback-10s.sh</code>.</div>
+            <div class="bp-cmd">bash blueprints/shared/backup-rollback/backup.sh
 bash blueprints/shared/backup-rollback/verify-restore.sh</div>
-        </div>
-
-        <div class="bp-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <div class="step-num" style="margin:0;">Edge &amp; AI Cost Guard</div>
-            <button type="button" class="copy-btn" onclick="copyCmd(this, 'docker compose -f blueprints/shared/ai-cost-guard/docker-compose.cost-guard.yml up -d')">Copy</button>
           </div>
-          <div class="step-title">WAF Tunnel &amp; LLM Budget Proxy</div>
-          <div class="step-desc">Zero-open-port Cloudflare Tunnel (<code>edge-shield</code>) plus LiteLLM proxy enforcing per-key RPM and monthly spend caps.</div>
-          <div class="bp-cmd">docker compose -f blueprints/shared/edge-shield/docker-compose.tunnel.yml up -d
+
+          <div class="bp-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <div class="step-num" style="margin:0;">Edge &amp; AI Cost Guard</div>
+              <button type="button" class="copy-btn" onclick="copyCmd(this, 'docker compose -f blueprints/shared/ai-cost-guard/docker-compose.cost-guard.yml up -d')">Copy</button>
+            </div>
+            <div class="step-title">WAF Tunnel &amp; LLM Budget Proxy</div>
+            <div class="step-desc">Zero-open-port Cloudflare Tunnel (<code>edge-shield</code>) plus LiteLLM proxy enforcing per-key RPM and monthly spend caps.</div>
+            <div class="bp-cmd">docker compose -f blueprints/shared/edge-shield/docker-compose.tunnel.yml up -d
 docker compose -f blueprints/shared/ai-cost-guard/docker-compose.cost-guard.yml up -d</div>
-        </div>
-
-        <div class="bp-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <div class="step-num" style="margin:0;">CI/CD PR Guardrails</div>
-            <button type="button" class="copy-btn" onclick="copyCmd(this, 'cp ci-guardrails/github/vibe-guardrail-nextjs.yml .github/workflows/')">Copy</button>
           </div>
-          <div class="step-title">GitHub Actions &amp; GitLab CI</div>
-          <div class="step-desc">Blocks Pull/Merge Requests on leaked secrets, Critical/High CVEs, or SonarQube Quality Gate failures and posts a PR summary comment.</div>
-          <div class="bp-cmd">ci-guardrails/github/vibe-guardrail-nextjs.yml
+
+          <div class="bp-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <div class="step-num" style="margin:0;">CI/CD PR Guardrails</div>
+              <button type="button" class="copy-btn" onclick="copyCmd(this, 'cp ci-guardrails/github/vibe-guardrail-nextjs.yml .github/workflows/')">Copy</button>
+            </div>
+            <div class="step-title">GitHub Actions &amp; GitLab CI</div>
+            <div class="step-desc">Blocks Pull/Merge Requests on leaked secrets, Critical/High CVEs, or SonarQube Quality Gate failures and posts a PR summary comment.</div>
+            <div class="bp-cmd">ci-guardrails/github/vibe-guardrail-nextjs.yml
 ci-guardrails/github/vibe-guardrail-fastapi.yml
 ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
-        </div>
-      </div>
-
-      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
-          <div>
-            <strong style="font-size:13px;">Remote Infra / K8s Audit Intake (One-Time Token)</strong>
-            <div class="muted">Generate a 30-min single-use command for your client to run on their Linux VPS or K8s jumpbox. Raw host evidence is evaluated server-side and saved to Recent Audits.</div>
-          </div>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <input id="infra_client_name" type="text" placeholder="Client name (optional)" style="width:190px;margin:0;padding:7px 10px;font-size:12px;" />
-            <button type="button" onclick="generateInfraToken()" style="width:auto;padding:8px 14px;font-size:12px;">Generate Audit Command</button>
           </div>
         </div>
-        <div id="infra-cmd-wrap" style="display:none;margin-top:8px;">
-          <div style="display:flex;gap:8px;align-items:center;">
-            <div id="infra-cmd-box" class="bp-cmd" style="flex:1;margin:0;"></div>
-            <button type="button" class="copy-btn" style="padding:8px 12px;font-size:12px;" onclick="copyCmd(this, document.getElementById('infra-cmd-box').textContent)">Copy</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h2 style="margin:0;">Recent Audits</h2>
-        <a href="/docs" target="_blank" class="muted" style="text-decoration:none;">Swagger API Docs &rarr;</a>
-      </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Repository / Client</th>
-            <th>Status</th>
-            <th>Critical / High / Medium</th>
-            <th>Timestamp (UTC)</th>
-            <th>Reports</th>
-          </tr>
-        </thead>
-        <tbody id="history-body">
-          <tr><td colspan="5" class="muted">Loading...</td></tr>
-        </tbody>
-      </table>
-    </section>
+      </section>
+    </div>
   </div>
 
   <script>
     const STAGES = ["queued", "cloning", "scanning", "summarizing", "rendering", "completed"];
     let pollTimer = null;
+    let infraWaitTimer = null;
+
+    function switchTab(tabId, btn) {
+      document.querySelectorAll(".tab-pane").forEach((el) => el.classList.remove("active"));
+      document.querySelectorAll(".nav-tab").forEach((el) => el.classList.remove("active"));
+      document.getElementById(tabId).classList.add("active");
+      btn.classList.add("active");
+    }
+
+    function switchMode(mode) {
+      const isGit = mode === "git";
+      document.getElementById("mode-git-panel").style.display = isGit ? "block" : "none";
+      document.getElementById("mode-infra-panel").style.display = isGit ? "none" : "block";
+      document.getElementById("mode-git-btn").classList.toggle("active", isGit);
+      document.getElementById("mode-infra-btn").classList.toggle("active", !isGit);
+    }
 
     async function loadHealth() {
       try {
@@ -424,17 +514,23 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
       document.getElementById("active-panel").style.display = "block";
       document.getElementById("active-repo").textContent = job.client_name ? `${job.client_name} — ${job.repo_url}` : job.repo_url;
 
+      const isInfra = (job.repo_url || "").startsWith("infra://");
       const st = document.getElementById("active-status");
       st.textContent = job.status;
       st.className = `badge ${job.status}`;
 
-      const curIdx = STAGES.indexOf(job.stage || job.status);
-      document.getElementById("stage-list").innerHTML = STAGES.map((s, idx) => {
-        let cls = "stage";
-        if (job.status === "completed" || idx < curIdx) cls += " done";
-        else if (idx === curIdx) cls += " active";
-        return `<span class="${cls}">${s}</span>`;
-      }).join("");
+      const stageList = document.getElementById("stage-list");
+      if (isInfra) {
+        stageList.innerHTML = `<span class="stage done">CIS OS &amp; SSH</span><span class="stage done">Docker Runtime</span><span class="stage done">K8s Policy</span>`;
+      } else {
+        const curIdx = STAGES.indexOf(job.stage || job.status);
+        stageList.innerHTML = STAGES.map((s, idx) => {
+          let cls = "stage";
+          if (job.status === "completed" || idx < curIdx) cls += " done";
+          else if (idx === curIdx) cls += " active";
+          return `<span class="${cls}">${s}</span>`;
+        }).join("");
+      }
 
       const stagePct = { queued: 5, cloning: 15, scanning: 35, summarizing: 82, rendering: 92, completed: 100 };
       let pct = stagePct[job.stage || job.status] ?? 10;
@@ -449,7 +545,7 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
       document.getElementById("prog-pct").textContent = `${pct}%`;
       const elapsedSec = job.created_at ? Math.max(0, Math.round((Date.now() - Date.parse(job.created_at)) / 1000)) : 0;
       document.getElementById("prog-label").textContent =
-        job.status === "completed" ? "Audit completed" :
+        job.status === "completed" ? (isInfra ? "Infrastructure audit completed" : "Audit completed") :
         job.status === "failed" ? "Audit failed" :
         `Stage: ${job.stage || job.status} (${elapsedSec}s elapsed)`;
 
@@ -469,8 +565,8 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
 
       const actions = document.getElementById("active-actions");
       if (job.status === "completed") {
-        document.getElementById("link-html").href = `/api/v1/scans/${job.scan_id}/report.html`;
-        document.getElementById("link-pdf").href = `/api/v1/scans/${job.scan_id}/report.pdf`;
+        document.getElementById("link-html").href = `/api/v1/scans/${encodeURIComponent(job.scan_id)}/report.html`;
+        document.getElementById("link-pdf").href = `/api/v1/scans/${encodeURIComponent(job.scan_id)}/report.pdf`;
         actions.style.display = "flex";
       } else {
         actions.style.display = "none";
@@ -480,7 +576,7 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
     async function watchScan(scanId) {
       if (pollTimer) clearInterval(pollTimer);
       const tick = async () => {
-        const res = await fetch(`/api/v1/scans/${scanId}`);
+        const res = await fetch(`/api/v1/scans/${encodeURIComponent(scanId)}`);
         if (!res.ok) return;
         const job = await res.json();
         renderActive(job);
@@ -508,7 +604,7 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
           td.textContent = "No audits recorded yet.";
           tr.appendChild(td);
           body.appendChild(tr);
-          return;
+          return jobs;
         }
         const safeStatus = (st) => (["queued", "running", "completed", "failed"].includes(st) ? st : "queued");
         for (const j of jobs) {
@@ -575,12 +671,14 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
             });
             tdActions.appendChild(aTrack);
           }
-          const rescanBtn = document.createElement("button");
-          rescanBtn.type = "button";
-          rescanBtn.textContent = "Rescan";
-          rescanBtn.style.cssText = "width:auto;padding:4px 10px;font-size:11px;margin-left:8px;background:#1e293b;color:#38bdf8;border:1px solid #334155;";
-          rescanBtn.addEventListener("click", () => rescanRepo(j.repo_url || "", j.client_name || ""));
-          tdActions.appendChild(rescanBtn);
+          if (!(j.repo_url || "").startsWith("infra://")) {
+            const rescanBtn = document.createElement("button");
+            rescanBtn.type = "button";
+            rescanBtn.textContent = "Rescan";
+            rescanBtn.style.cssText = "width:auto;padding:4px 10px;font-size:11px;margin-left:8px;background:#1e293b;color:#38bdf8;border:1px solid #334155;";
+            rescanBtn.addEventListener("click", () => rescanRepo(j.repo_url || "", j.client_name || ""));
+            tdActions.appendChild(rescanBtn);
+          }
 
           tr.append(tdRepo, tdStatus, tdCounts, tdTime, tdActions);
           body.appendChild(tr);
@@ -591,7 +689,10 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
             watchScan(active.scan_id);
           }
         }
-      } catch (_) {}
+        return jobs;
+      } catch (_) {
+        return [];
+      }
     }
 
     async function startScan(repoUrl, clientName, gitToken) {
@@ -626,6 +727,8 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
     }
 
     async function rescanRepo(repoUrl, clientName) {
+      switchTab("tab-audit", document.querySelector("[data-tab='tab-audit']"));
+      switchMode("git");
       document.getElementById("repo_url").value = repoUrl;
       document.getElementById("client_name").value = clientName || "";
       await startScan(repoUrl, clientName, null);
@@ -655,18 +758,49 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
     }
 
     async function generateInfraToken() {
+      const btn = document.getElementById("infra-btn");
+      const errBox = document.getElementById("infra-error");
       const clientName = document.getElementById("infra_client_name").value.trim();
+      errBox.style.display = "none";
+      btn.disabled = true;
+      btn.textContent = "Generating...";
       try {
+        const beforeJobs = await loadHistory();
+        const knownIds = new Set(beforeJobs.map((j) => j.scan_id));
         const res = await fetch("/api/v1/infra-audits/tokens", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ client_name: clientName || null }),
         });
-        if (!res.ok) return;
         const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to generate token");
         document.getElementById("infra-cmd-box").textContent = data.command;
         document.getElementById("infra-cmd-wrap").style.display = "block";
-      } catch (_) {}
+
+        if (infraWaitTimer) clearInterval(infraWaitTimer);
+        let checks = 0;
+        infraWaitTimer = setInterval(async () => {
+          checks += 1;
+          if (checks > 100) {
+            clearInterval(infraWaitTimer);
+            infraWaitTimer = null;
+            return;
+          }
+          const jobs = await loadHistory();
+          const arrived = jobs.find((j) => !knownIds.has(j.scan_id) && (j.repo_url || "").startsWith("infra://"));
+          if (arrived) {
+            clearInterval(infraWaitTimer);
+            infraWaitTimer = null;
+            renderActive(arrived);
+          }
+        }, 3000);
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Generate 1-Time Audit Command";
+      }
     }
 
     loadHealth();
