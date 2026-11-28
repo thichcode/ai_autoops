@@ -58,12 +58,37 @@ def test_evaluate_windows_missing_telemetry_reports_error() -> None:
         win_defender_enabled=True,
         win_smbv1_enabled=None,
         win_rdp_enabled=False,
+        docker_present=True,
+        docker_accessible=False,
     )
     findings, statuses, summary = evaluate_infra_evidence(ev)
-    assert summary.medium_count == 1
+    assert summary.medium_count == 2
     assert statuses[0].status == "error"
     assert "SMBv1" in statuses[0].detail
+    assert statuses[1].status == "error"
     assert "Run as Administrator" in findings[0].remediation
+
+
+def test_evaluate_linux_unreadable_sshd_and_k8s_error_report_error() -> None:
+    ev = InfraEvidence(
+        os_type="linux",
+        linux_is_root=False,
+        hostname="linux-nonroot",
+        aslr="2",
+        tcp_syncookies="1",
+        sshd_readable=False,
+        fail2ban_active="active",
+        docker_present=False,
+        k8s_present=True,
+        k8s_error="Forbidden: clusterrolebindings",
+    )
+    findings, statuses, summary = evaluate_infra_evidence(ev)
+    assert summary.critical_count == 0
+    assert summary.medium_count == 2
+    assert statuses[0].status == "error"
+    assert "sshd -T" in statuses[0].detail
+    assert statuses[1].status == "skipped"
+    assert statuses[2].status == "error"
 
 
 def test_infra_audit_token_and_intake_lifecycle(tmp_path: Path) -> None:

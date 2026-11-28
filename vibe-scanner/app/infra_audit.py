@@ -11,8 +11,10 @@ class InfraEvidence(BaseModel):
     hostname: str = "unknown-host"
     os_release: str = ""
     # Linux CIS fields
+    linux_is_root: bool | None = None
     aslr: str = ""
     tcp_syncookies: str = ""
+    sshd_readable: bool | None = None
     sshd_config: str = ""
     fail2ban_active: str = ""
     ufw_status: str = ""
@@ -24,10 +26,13 @@ class InfraEvidence(BaseModel):
     win_rdp_enabled: bool | None = None
     win_rdp_nla: bool | None = None
     # Docker fields
+    docker_present: bool | None = None
+    docker_accessible: bool | None = None
     docker_ps: list[str] = Field(default_factory=list)
     docker_privileged: list[str] = Field(default_factory=list)
     # Kubernetes fields
     k8s_present: bool = False
+    k8s_error: str = ""
     k8s_netpol_count: int = 0
     k8s_root_containers: list[str] = Field(default_factory=list)
     k8s_unlimited_containers: list[str] = Field(default_factory=list)
@@ -42,53 +47,61 @@ class InfraAuditIntake(BaseModel):
     evidence: InfraEvidence
 
 
-def _eval_linux_os(ev: InfraEvidence) -> list[Finding]:
+def _eval_linux_os(ev: InfraEvidence) -> tuple[list[Finding], list[str]]:
     out: list[Finding] = []
-    if ev.aslr.strip() != "2":
+    missing: list[str] = []
+    if not ev.aslr.strip():
+        missing.append("ASLR")
+    elif ev.aslr.strip() != "2":
         out.append(
             Finding(
                 layer="infra",
                 severity=Severity.HIGH,
                 title="CIS OS: Kernel ASLR is not fully enabled (randomize_va_space != 2)",
                 file_path="/proc/sys/kernel/randomize_va_space",
-                evidence=f"randomize_va_space={ev.aslr.strip() or 'missing'}",
+                evidence=f"randomize_va_space={ev.aslr.strip()}",
                 remediation="Set kernel.randomize_va_space = 2 in /etc/sysctl.d/99-cis-network.conf and run sysctl --system.",
             )
         )
-    if ev.tcp_syncookies.strip() != "1":
+    if not ev.tcp_syncookies.strip():
+        missing.append("SYN-cookies")
+    elif ev.tcp_syncookies.strip() != "1":
         out.append(
             Finding(
                 layer="infra",
                 severity=Severity.MEDIUM,
                 title="CIS OS: TCP SYN cookies disabled",
                 file_path="/proc/sys/net/ipv4/tcp_syncookies",
-                evidence=f"tcp_syncookies={ev.tcp_syncookies.strip() or 'missing'}",
+                evidence=f"tcp_syncookies={ev.tcp_syncookies.strip()}",
                 remediation="Set net.ipv4.tcp_syncookies = 1 in /etc/sysctl.d/99-cis-network.conf.",
             )
         )
-    sshd_low = ev.sshd_config.lower()
-    if "permitrootlogin no" not in sshd_low:
-        out.append(
-            Finding(
-                layer="infra",
-                severity=Severity.CRITICAL,
-                title="CIS SSH: Root login is not disabled (PermitRootLogin != no)",
-                file_path="/etc/ssh/sshd_config",
-                evidence="PermitRootLogin != no",
-                remediation="Set PermitRootLogin no in /etc/ssh/sshd_config.d/99-cis-hardening.conf and reload sshd.",
+    if ev.sshd_readable is False:
+        missing.append("sshd -T")
+    else:
+        sshd_low = ev.sshd_config.lower()
+        if "permitrootlogin no" not in sshd_low:
+            out.append(
+                Finding(
+                    layer="infra",
+                    severity=Severity.CRITICAL,
+                    title="CIS SSH: Root login is not disabled (PermitRootLogin != no)",
+                    file_path="/etc/ssh/sshd_config",
+                    evidence="PermitRootLogin != no",
+                    remediation="Set PermitRootLogin no in /etc/ssh/sshd_config.d/99-cis-hardening.conf and reload sshd.",
+                )
             )
-        )
-    if "passwordauthentication no" not in sshd_low:
-        out.append(
-            Finding(
-                layer="infra",
-                severity=Severity.HIGH,
-                title="CIS SSH: Password authentication is enabled",
-                file_path="/etc/ssh/sshd_config",
-                evidence="PasswordAuthentication != no",
-                remediation="Set PasswordAuthentication no and enforce SSH key-only authentication.",
+        if "passwordauthentication no" not in sshd_low:
+            out.append(
+                Finding(
+                    layer="infra",
+                    severity=Severity.HIGH,
+                    title="CIS SSH: Password authentication is enabled",
+                    file_path="/etc/ssh/sshd_config",
+                    evidence="PasswordAuthentication != no",
+                    remediation="Set PasswordAuthentication no and enforce SSH key-only authentication.",
+                )
             )
-        )
     if ev.fail2ban_active.strip().lower() != "active":
         out.append(
             Finding(
@@ -100,7 +113,18 @@ def _eval_linux_os(ev: InfraEvidence) -> list[Finding]:
                 remediation="Install and enable fail2ban (apt install -y fail2ban && systemctl enable --now fail2ban).",
             )
         )
-    return out
+    if missing:
+        out.append(
+            Finding(
+                layer="infra",
+                severity=Severity.MEDIUM,
+                title=f"CIS Linux: Incomplete host telemetry ({', '.join(missing)})",
+                file_path="bash",
+                evidence=f"linux_is_root={ev.linux_is_root}; unreadable={','.join(missing)}",
+                remediation="Re-run the audit command with sudo / root privileges.",
+            )
+        )
+    return out, missing
 
 
 def _eval_windows_os(ev: InfraEvidence) -> tuple[list[Finding], list[str]]:
@@ -178,13 +202,24 @@ def _eval_windows_os(ev: InfraEvidence) -> tuple[list[Finding], list[str]]:
 def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[ToolStatus], AuditSummary]:
     """Evaluate raw OS, Docker, and K8s evidence server-side against CIS/production rules."""
     is_windows = ev.os_type.strip().lower() == "windows"
-    win_missing: list[str] = []
     if is_windows:
-        os_findings, win_missing = _eval_windows_os(ev)
+        os_findings, os_missing = _eval_windows_os(ev)
     else:
-        os_findings = _eval_linux_os(ev)
+        os_findings, os_missing = _eval_linux_os(ev)
 
     docker_findings: list[Finding] = []
+    docker_inaccessible = ev.docker_present is True and ev.docker_accessible is False
+    if docker_inaccessible:
+        docker_findings.append(
+            Finding(
+                layer="infra",
+                severity=Severity.MEDIUM,
+                title="CIS Docker: Docker daemon is not accessible (permission denied or daemon stopped)",
+                file_path="docker.sock",
+                evidence="docker_present=True, docker_accessible=False",
+                remediation="Run the audit with sudo/Admin or ensure the Docker daemon is running.",
+            )
+        )
     for line in ev.docker_ps:
         if any(port in line for port in ("0.0.0.0:5432", ":::5432", "0.0.0.0:6379", ":::6379", "0.0.0.0:2375", ":::2375")):
             docker_findings.append(
@@ -211,7 +246,18 @@ def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[Tool
 
     k8s_findings: list[Finding] = []
     if ev.k8s_present:
-        if ev.k8s_netpol_count == 0:
+        if ev.k8s_error:
+            k8s_findings.append(
+                Finding(
+                    layer="infra",
+                    severity=Severity.MEDIUM,
+                    title="K8s Audit: Incomplete cluster telemetry (RBAC permission or API error)",
+                    file_path="k8s:API",
+                    evidence=ev.k8s_error[:160],
+                    remediation="Run with a kubeconfig that has cluster-wide read-only (view) permissions.",
+                )
+            )
+        if ev.k8s_netpol_count == 0 and not ev.k8s_error:
             k8s_findings.append(
                 Finding(
                     layer="infra",
@@ -269,15 +315,41 @@ def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[Tool
 
     findings = [*os_findings, *docker_findings, *k8s_findings]
     os_has_fail = any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in os_findings)
-    os_status = "fail" if os_has_fail else ("error" if win_missing else "pass")
+    os_status = "fail" if os_has_fail else ("error" if os_missing else "pass")
     os_detail = (
-        f"Incomplete checks ({', '.join(win_missing)}) — run PowerShell as Administrator"
-        if win_missing
+        f"Incomplete checks ({', '.join(os_missing)}) — run {'PowerShell as Administrator' if is_windows else 'with sudo'}"
+        if os_missing
         else (
             "Server-verified from Firewall, Defender, SMBv1 & RDP/NLA state"
             if is_windows
             else "Server-verified from raw sysctl, sshd -T & systemd output"
         )
+    )
+    docker_has_fail = any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in docker_findings)
+    docker_status = (
+        "skipped"
+        if ev.docker_present is False
+        else ("fail" if docker_has_fail else ("error" if docker_inaccessible else "pass"))
+    )
+    docker_detail = (
+        "Docker CLI not installed on host"
+        if ev.docker_present is False
+        else (
+            "Docker daemon not accessible — run as Admin/sudo or start Docker"
+            if docker_inaccessible
+            else "Checked exposed DB/Docker ports & privileged containers"
+        )
+    )
+    k8s_has_fail = any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in k8s_findings)
+    k8s_status = (
+        "skipped"
+        if not ev.k8s_present
+        else ("fail" if k8s_has_fail else ("error" if ev.k8s_error else "pass"))
+    )
+    k8s_detail = (
+        "kubectl not configured on host"
+        if not ev.k8s_present
+        else (ev.k8s_error[:120] if ev.k8s_error else "Checked NetworkPolicy, runAsNonRoot, limits, RBAC & Ingress TLS")
     )
     tool_statuses = [
         ToolStatus(
@@ -288,23 +360,15 @@ def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[Tool
         ),
         ToolStatus(
             name="Docker Runtime Hardening",
-            status="fail" if any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in docker_findings) else "pass",
+            status=docker_status,
             findings_count=len(docker_findings),
-            detail="Checked exposed DB/Docker ports & privileged containers",
+            detail=docker_detail,
         ),
         ToolStatus(
             name="Kubernetes Cluster Policy",
-            status=(
-                "skipped"
-                if not ev.k8s_present
-                else ("fail" if any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in k8s_findings) else "pass")
-            ),
+            status=k8s_status,
             findings_count=len(k8s_findings),
-            detail=(
-                "kubectl not configured on host"
-                if not ev.k8s_present
-                else "Checked NetworkPolicy, runAsNonRoot, limits, RBAC & Ingress TLS"
-            ),
+            detail=k8s_detail,
         ),
     ]
 
@@ -346,22 +410,37 @@ if [[ -z "$TOKEN" ]]; then
   exit 1
 fi
 
+LINUX_IS_ROOT="false"
+if [[ "$(id -u)" -eq 0 ]]; then LINUX_IS_ROOT="true"; else echo "[Vibe-Audit] WARN: Not running as root; sshd -T or docker checks may be incomplete." >&2; fi
+
 HOSTNAME_VAL="$(hostname -f 2>/dev/null || hostname)"
 OS_REL="$(grep -E '^(ID|VERSION_ID)=' /etc/os-release 2>/dev/null | tr '\\n' ' ' || true)"
 ASLR_VAL="$(cat /proc/sys/kernel/randomize_va_space 2>/dev/null || echo '')"
 SYN_VAL="$(cat /proc/sys/net/ipv4/tcp_syncookies 2>/dev/null || echo '')"
-SSHD_VAL="$(sshd -T 2>/dev/null | grep -iE '^(permitrootlogin|passwordauthentication|maxauthtries|x11forwarding) ' || true)"
+SSHD_READABLE="false"
+SSHD_VAL=""
+if SSHD_RAW="$(sshd -T 2>/dev/null)"; then
+  SSHD_READABLE="true"
+  SSHD_VAL="$(echo "$SSHD_RAW" | grep -iE '^(permitrootlogin|passwordauthentication|maxauthtries|x11forwarding) ' || true)"
+fi
 F2B_VAL="$(systemctl is-active fail2ban 2>/dev/null || echo 'inactive')"
 UFW_VAL="$(ufw status 2>/dev/null | head -n 10 || true)"
 
+DOCKER_PRESENT="false"
+DOCKER_ACCESSIBLE="false"
 DOCKER_PS_JSON="[]"
 DOCKER_PRIV_JSON="[]"
 if command -v docker >/dev/null 2>&1; then
-  DOCKER_PS_JSON="$(docker ps --format '{{{{.Names}}}}|{{{{.Image}}}}|{{{{.Ports}}}}' 2>/dev/null | python3 -c 'import sys,json; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))' 2>/dev/null || echo '[]')"
-  DOCKER_PRIV_JSON="$(for c in $(docker ps -q 2>/dev/null); do docker inspect --format '{{{{.Name}}}} {{{{.HostConfig.Privileged}}}}' "$c" 2>/dev/null; done | awk '$2=="true"{{gsub(/^\\//,"",$1); print $1}}' | python3 -c 'import sys,json; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))' 2>/dev/null || echo '[]')"
+  DOCKER_PRESENT="true"
+  if DOCKER_OUT="$(docker ps --format '{{{{.Names}}}}|{{{{.Image}}}}|{{{{.Ports}}}}' 2>/dev/null)"; then
+    DOCKER_ACCESSIBLE="true"
+    DOCKER_PS_JSON="$(echo "$DOCKER_OUT" | python3 -c 'import sys,json; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))' 2>/dev/null || echo '[]')"
+    DOCKER_PRIV_JSON="$(for c in $(docker ps -q 2>/dev/null); do docker inspect --format '{{{{.Name}}}} {{{{.HostConfig.Privileged}}}}' "$c" 2>/dev/null; done | awk '$2=="true"{{gsub(/^\\//,"",$1); print $1}}' | python3 -c 'import sys,json; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))' 2>/dev/null || echo '[]')"
+  fi
 fi
 
 K8S_PRESENT="false"
+K8S_ERROR=""
 K8S_NETPOL=0
 K8S_ROOT="[]"
 K8S_UNLIM="[]"
@@ -370,7 +449,8 @@ K8S_ING="[]"
 if command -v kubectl >/dev/null 2>&1 && kubectl cluster-info >/dev/null 2>&1; then
   K8S_PRESENT="true"
   K8S_NETPOL="$(kubectl get networkpolicy -A --no-headers 2>/dev/null | wc -l | tr -d ' ')"
-  K8S_JSON_OUT="$(kubectl get pods,clusterrolebindings,ingress -A -o json 2>/dev/null | python3 -c '
+  if K8S_RAW="$(kubectl get pods,clusterrolebindings,ingress -A -o json 2>&1)"; then
+    K8S_JSON_OUT="$(echo "$K8S_RAW" | python3 -c '
 import sys, json
 data = json.load(sys.stdin)
 roots, unlim, admins, ings = [], [], [], []
@@ -400,33 +480,41 @@ for item in data.get("items", []):
             ings.append(f"{{ns}}/{{name}}")
 print(json.dumps({{"roots": roots[:30], "unlim": unlim[:30], "admins": admins[:20], "ings": ings[:20]}}))
 ' 2>/dev/null || echo '{{"roots":[],"unlim":[],"admins":[],"ings":[]}}')"
-  K8S_ROOT="$(python3 -c 'import sys,json; print(json.dumps(json.loads(sys.argv[1])["roots"]))' "$K8S_JSON_OUT")"
-  K8S_UNLIM="$(python3 -c 'import sys,json; print(json.dumps(json.loads(sys.argv[1])["unlim"]))' "$K8S_JSON_OUT")"
-  K8S_ADMIN="$(python3 -c 'import sys,json; print(json.dumps(json.loads(sys.argv[1])["admins"]))' "$K8S_JSON_OUT")"
-  K8S_ING="$(python3 -c 'import sys,json; print(json.dumps(json.loads(sys.argv[1])["ings"]))' "$K8S_JSON_OUT")"
+    K8S_ROOT="$(python3 -c 'import sys,json; print(json.dumps(json.loads(sys.argv[1])["roots"]))' "$K8S_JSON_OUT")"
+    K8S_UNLIM="$(python3 -c 'import sys,json; print(json.dumps(json.loads(sys.argv[1])["unlim"]))' "$K8S_JSON_OUT")"
+    K8S_ADMIN="$(python3 -c 'import sys,json; print(json.dumps(json.loads(sys.argv[1])["admins"]))' "$K8S_JSON_OUT")"
+    K8S_ING="$(python3 -c 'import sys,json; print(json.dumps(json.loads(sys.argv[1])["ings"]))' "$K8S_JSON_OUT")"
+  else
+    K8S_ERROR="$(echo "$K8S_RAW" | head -n 2 | tr '\\n' ' ')"
+  fi
 fi
 
-PAYLOAD="$(python3 - "$TOKEN" "$HOSTNAME_VAL" "$OS_REL" "$ASLR_VAL" "$SYN_VAL" "$SSHD_VAL" "$F2B_VAL" "$UFW_VAL" "$DOCKER_PS_JSON" "$DOCKER_PRIV_JSON" "$K8S_PRESENT" "$K8S_NETPOL" "$K8S_ROOT" "$K8S_UNLIM" "$K8S_ADMIN" "$K8S_ING" << 'PYEOF'
+PAYLOAD="$(python3 - "$TOKEN" "$LINUX_IS_ROOT" "$HOSTNAME_VAL" "$OS_REL" "$ASLR_VAL" "$SYN_VAL" "$SSHD_READABLE" "$SSHD_VAL" "$F2B_VAL" "$UFW_VAL" "$DOCKER_PRESENT" "$DOCKER_ACCESSIBLE" "$DOCKER_PS_JSON" "$DOCKER_PRIV_JSON" "$K8S_PRESENT" "$K8S_ERROR" "$K8S_NETPOL" "$K8S_ROOT" "$K8S_UNLIM" "$K8S_ADMIN" "$K8S_ING" << 'PYEOF'
 import json, sys
 print(json.dumps({{
     "token": sys.argv[1],
     "evidence": {{
         "os_type": "linux",
-        "hostname": sys.argv[2],
-        "os_release": sys.argv[3],
-        "aslr": sys.argv[4],
-        "tcp_syncookies": sys.argv[5],
-        "sshd_config": sys.argv[6],
-        "fail2ban_active": sys.argv[7],
-        "ufw_status": sys.argv[8],
-        "docker_ps": json.loads(sys.argv[9]),
-        "docker_privileged": json.loads(sys.argv[10]),
-        "k8s_present": sys.argv[11] == "true",
-        "k8s_netpol_count": int(sys.argv[12] or 0),
-        "k8s_root_containers": json.loads(sys.argv[13]),
-        "k8s_unlimited_containers": json.loads(sys.argv[14]),
-        "k8s_cluster_admin_bindings": json.loads(sys.argv[15]),
-        "k8s_insecure_ingresses": json.loads(sys.argv[16]),
+        "linux_is_root": sys.argv[2] == "true",
+        "hostname": sys.argv[3],
+        "os_release": sys.argv[4],
+        "aslr": sys.argv[5],
+        "tcp_syncookies": sys.argv[6],
+        "sshd_readable": sys.argv[7] == "true",
+        "sshd_config": sys.argv[8],
+        "fail2ban_active": sys.argv[9],
+        "ufw_status": sys.argv[10],
+        "docker_present": sys.argv[11] == "true",
+        "docker_accessible": sys.argv[12] == "true",
+        "docker_ps": json.loads(sys.argv[13]),
+        "docker_privileged": json.loads(sys.argv[14]),
+        "k8s_present": sys.argv[15] == "true",
+        "k8s_error": sys.argv[16],
+        "k8s_netpol_count": int(sys.argv[17] or 0),
+        "k8s_root_containers": json.loads(sys.argv[18]),
+        "k8s_unlimited_containers": json.loads(sys.argv[19]),
+        "k8s_cluster_admin_bindings": json.loads(sys.argv[20]),
+        "k8s_insecure_ingresses": json.loads(sys.argv[21]),
     }},
 }}))
 PYEOF
@@ -477,17 +565,62 @@ try {{
   $RdpNla = ($nla.UserAuthentication -eq 1)
 }} catch {{}}
 
+$DockerPresent = $false
+$DockerAccessible = $false
 $DockerPs = @()
 $DockerPriv = @()
 if (Get-Command docker -ErrorAction SilentlyContinue) {{
+  $DockerPresent = $true
   try {{
-    $DockerPs = @(docker ps --format "{{{{.Names}}}}|{{{{.Image}}}}|{{{{.Ports}}}}" 2>$null | Where-Object {{ $_ -ne "" }})
-    $ids = @(docker ps -q 2>$null | Where-Object {{ $_ -ne "" }})
-    foreach ($id in $ids) {{
-      $info = docker inspect --format "{{{{.Name}}}} {{{{.HostConfig.Privileged}}}}" $id 2>$null
-      if ($info -match "^/?(\\S+)\\s+true$") {{ $DockerPriv += $Matches[1] }}
+    $rawPs = docker ps --format "{{{{.Names}}}}|{{{{.Image}}}}|{{{{.Ports}}}}" 2>$null
+    if ($LASTEXITCODE -eq 0) {{
+      $DockerAccessible = $true
+      $DockerPs = @($rawPs | Where-Object {{ $_ -ne "" }})
+      $ids = @(docker ps -q 2>$null | Where-Object {{ $_ -ne "" }})
+      foreach ($id in $ids) {{
+        $info = docker inspect --format "{{{{.Name}}}} {{{{.HostConfig.Privileged}}}}" $id 2>$null
+        if ($info -match "^/?(\\S+)\\s+true$") {{ $DockerPriv += $Matches[1] }}
+      }}
     }}
   }} catch {{}}
+}}
+
+$K8sPresent = $false
+$K8sError = ""
+$K8sNetpol = 0
+$K8sRoots = @()
+$K8sUnlim = @()
+$K8sAdmins = @()
+$K8sIngs = @()
+if (Get-Command kubectl -ErrorAction SilentlyContinue) {{
+  try {{
+    $null = kubectl cluster-info 2>$null
+    if ($LASTEXITCODE -eq 0) {{
+      $K8sPresent = $true
+      $K8sNetpol = @(kubectl get networkpolicy -A --no-headers 2>$null | Where-Object {{ $_ -ne "" }}).Count
+      $rawK8s = kubectl get pods,clusterrolebindings,ingress -A -o json 2>&1 | Out-String
+      if ($LASTEXITCODE -eq 0) {{
+        $k8sObj = $rawK8s | ConvertFrom-Json
+        foreach ($item in $k8sObj.items) {{
+          $ns = $item.metadata.namespace
+          $name = $item.metadata.name
+          if ($item.kind -eq "Pod" -and $ns -notin @("kube-system","kube-public","kube-node-lease")) {{
+            $psc = $item.spec.securityContext
+            foreach ($c in $item.spec.containers) {{
+              if (-not ($c.securityContext.runAsNonRoot -or $psc.runAsNonRoot)) {{ $K8sRoots += "$ns/$name`:$($c.name)" }}
+              if (-not $c.resources.limits.cpu -or -not $c.resources.limits.memory) {{ $K8sUnlim += "$ns/$name`:$($c.name)" }}
+            }}
+          }} elseif ($item.kind -eq "ClusterRoleBinding" -and -not $name.StartsWith("system:") -and $name -ne "cluster-admin") {{
+            if ($item.roleRef.name -eq "cluster-admin") {{ $K8sAdmins += $name }}
+          }} elseif ($item.kind -eq "Ingress" -and -not $item.spec.tls) {{
+            $K8sIngs += "$ns/$name"
+          }}
+        }}
+      }} else {{
+        $K8sError = ($rawK8s -split "`n")[0]
+      }}
+    }}
+  }} catch {{ $K8sError = $_.Exception.Message }}
 }}
 
 $Payload = @{{
@@ -502,9 +635,17 @@ $Payload = @{{
     win_smbv1_enabled = $Smbv1Enabled
     win_rdp_enabled = $RdpEnabled
     win_rdp_nla = $RdpNla
+    docker_present = $DockerPresent
+    docker_accessible = $DockerAccessible
     docker_ps = $DockerPs
     docker_privileged = $DockerPriv
-    k8s_present = $false
+    k8s_present = $K8sPresent
+    k8s_error = $K8sError
+    k8s_netpol_count = $K8sNetpol
+    k8s_root_containers = @($K8sRoots | Select-Object -First 30)
+    k8s_unlimited_containers = @($K8sUnlim | Select-Object -First 30)
+    k8s_cluster_admin_bindings = @($K8sAdmins | Select-Object -First 20)
+    k8s_insecure_ingresses = @($K8sIngs | Select-Object -First 20)
   }}
 }} | ConvertTo-Json -Depth 6
 

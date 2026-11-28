@@ -25,14 +25,22 @@ syncookies=$(cat /proc/sys/net/ipv4/tcp_syncookies 2>/dev/null || echo 0)
 check "CIS OS: TCP SYN cookies enabled" "$([[ "$syncookies" == "1" ]] && echo true || echo false)"
 
 sshd_effective=$(sshd -T 2>/dev/null || true)
-check "CIS SSH: PermitRootLogin disabled" "$(echo "$sshd_effective" | grep -qi '^permitrootlogin no' && echo true || echo false)"
-check "CIS SSH: PasswordAuthentication disabled" "$(echo "$sshd_effective" | grep -qi '^passwordauthentication no' && echo true || echo false)"
+if [[ -n "$sshd_effective" ]]; then
+  check "CIS SSH: PermitRootLogin disabled" "$(echo "$sshd_effective" | grep -qi '^permitrootlogin no' && echo true || echo false)"
+  check "CIS SSH: PasswordAuthentication disabled" "$(echo "$sshd_effective" | grep -qi '^passwordauthentication no' && echo true || echo false)"
+else
+  echo "[WARN] CIS SSH: sshd -T unreadable (run with sudo for SSH checks)"
+fi
 check "CIS OS: fail2ban active" "$(systemctl is-active fail2ban >/dev/null 2>&1 && echo true || echo false)"
 
 # 2. Docker & DB checks (if running)
 if command -v docker >/dev/null 2>&1; then
-  pg_exposed=$(docker ps --format '{{.Ports}}' | grep -E '0\.0\.0\.0:5432|:::5432' || true)
-  check "CIS DB: PostgreSQL port 5432 not exposed publicly" "$([[ -z "$pg_exposed" ]] && echo true || echo false)"
+  if docker_ports=$(docker ps --format '{{.Ports}}' 2>/dev/null); then
+    pg_exposed=$(echo "$docker_ports" | grep -E '0\.0\.0\.0:5432|:::5432' || true)
+    check "CIS DB: PostgreSQL port 5432 not exposed publicly" "$([[ -z "$pg_exposed" ]] && echo true || echo false)"
+  else
+    echo "[WARN] CIS DB: docker ps permission denied (run with sudo for Docker checks)"
+  fi
 fi
 
 echo "=== CIS Level 1 Summary: ${PASS} passed, ${FAIL} failed ==="
