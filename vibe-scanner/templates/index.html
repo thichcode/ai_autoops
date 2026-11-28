@@ -152,6 +152,31 @@
     .step-num { font-size: 11px; font-weight: 700; color: var(--accent); text-transform: uppercase; margin-bottom: 4px; }
     .step-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
     .step-desc { font-size: 11px; color: var(--muted); line-height: 1.45; }
+    .bp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+    @media (max-width: 900px) { .bp-grid { grid-template-columns: 1fr; } }
+    .bp-card { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+    .bp-cmd {
+      background: #020617;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: #cbd5e1;
+      overflow-x: auto;
+      white-space: pre;
+      margin-top: auto;
+    }
+    .copy-btn {
+      width: auto;
+      padding: 3px 8px;
+      font-size: 10px;
+      border-radius: 5px;
+      background: #1e293b;
+      color: var(--accent);
+      border: 1px solid #334155;
+      font-weight: 600;
+    }
   </style>
 </head>
 <body>
@@ -251,6 +276,83 @@
           <div class="step-num">Step 5 &middot; Report</div>
           <div class="step-title">AI Red-Team &amp; PDF</div>
           <div class="step-desc">Secret-masked LLM executive summary, Scan Coverage table, and exportable HTML/PDF report.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-bottom:24px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <h2 style="margin:0;">Production Hardening Blueprints &amp; CI Guardrails</h2>
+        <span class="muted">Run on target Linux VPS, Kubernetes cluster, or CI/CD pipeline</span>
+      </div>
+      <div class="bp-grid">
+        <div class="bp-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div class="step-num" style="margin:0;">Blueprint A &middot; Single VPS</div>
+            <button type="button" class="copy-btn" onclick="copyCmd(this, 'cd blueprints/blueprint-a && cp .env.example .env && RUN_CIS_OS_HARDENING=true ./bootstrap.sh')">Copy</button>
+          </div>
+          <div class="step-title">Docker Production + CIS Stack</div>
+          <div class="step-desc">Deploys Caddy HTTPS, hardened App/Postgres/Redis, LiteLLM AI Cost-Guard, Cloudflare Tunnel, Prometheus/Loki, and CIS Level 1 checks.</div>
+          <div class="bp-cmd">cd blueprints/blueprint-a
+cp .env.example .env
+RUN_CIS_OS_HARDENING=true ./bootstrap.sh</div>
+        </div>
+
+        <div class="bp-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div class="step-num" style="margin:0;">Blueprint B &middot; Kubernetes</div>
+            <button type="button" class="copy-btn" onclick="copyCmd(this, 'cd blueprints/blueprint-b && terraform init && terraform apply')">Copy</button>
+          </div>
+          <div class="step-title">Terraform + K8s Cluster</div>
+          <div class="step-desc">Provisions namespace, multi-replica web/worker deployments, CPU/RAM limits, and liveness probes via your active kubeconfig.</div>
+          <div class="bp-cmd">cd blueprints/blueprint-b
+terraform init
+terraform apply -var="app_image=..."</div>
+        </div>
+
+        <div class="bp-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div class="step-num" style="margin:0;">CIS Hardening &middot; OS &amp; DB</div>
+            <button type="button" class="copy-btn" onclick="copyCmd(this, 'sudo bash blueprints/shared/cis-hardening/cis-os.sh --dry-run && bash blueprints/shared/cis-hardening/cis-check.sh')">Copy</button>
+          </div>
+          <div class="step-title">CIS Level 1 Audit &amp; Remediation</div>
+          <div class="step-desc">Audits &amp; hardens Ubuntu sysctl, SSH, fail2ban, Docker daemon, and PostgreSQL (<code>scram-sha-256</code>, non-exposed 5432).</div>
+          <div class="bp-cmd">sudo bash blueprints/shared/cis-hardening/cis-os.sh --dry-run
+bash blueprints/shared/cis-hardening/cis-check.sh</div>
+        </div>
+
+        <div class="bp-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div class="step-num" style="margin:0;">Backup &amp; 10s Rollback</div>
+            <button type="button" class="copy-btn" onclick="copyCmd(this, 'bash blueprints/shared/backup-rollback/backup.sh && bash blueprints/shared/backup-rollback/verify-restore.sh')">Copy</button>
+          </div>
+          <div class="step-title">Automated Backup &amp; Restore Drill</div>
+          <div class="step-desc">Runs <code>pg_dump</code> backups, verifies restore integrity into an isolated check, and supports instant image rollback via <code>rollback-10s.sh</code>.</div>
+          <div class="bp-cmd">bash blueprints/shared/backup-rollback/backup.sh
+bash blueprints/shared/backup-rollback/verify-restore.sh</div>
+        </div>
+
+        <div class="bp-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div class="step-num" style="margin:0;">Edge &amp; AI Cost Guard</div>
+            <button type="button" class="copy-btn" onclick="copyCmd(this, 'docker compose -f blueprints/shared/ai-cost-guard/docker-compose.cost-guard.yml up -d')">Copy</button>
+          </div>
+          <div class="step-title">WAF Tunnel &amp; LLM Budget Proxy</div>
+          <div class="step-desc">Zero-open-port Cloudflare Tunnel (<code>edge-shield</code>) plus LiteLLM proxy enforcing per-key RPM and monthly spend caps.</div>
+          <div class="bp-cmd">docker compose -f blueprints/shared/edge-shield/docker-compose.tunnel.yml up -d
+docker compose -f blueprints/shared/ai-cost-guard/docker-compose.cost-guard.yml up -d</div>
+        </div>
+
+        <div class="bp-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div class="step-num" style="margin:0;">CI/CD PR Guardrails</div>
+            <button type="button" class="copy-btn" onclick="copyCmd(this, 'cp ci-guardrails/github/vibe-guardrail-nextjs.yml .github/workflows/')">Copy</button>
+          </div>
+          <div class="step-title">GitHub Actions &amp; GitLab CI</div>
+          <div class="step-desc">Blocks Pull/Merge Requests on leaked secrets, Critical/High CVEs, or SonarQube Quality Gate failures and posts a PR summary comment.</div>
+          <div class="bp-cmd">ci-guardrails/github/vibe-guardrail-nextjs.yml
+ci-guardrails/github/vibe-guardrail-fastapi.yml
+ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
         </div>
       </div>
     </section>
@@ -522,6 +624,15 @@
     async function logout() {
       await fetch("/api/v1/auth/logout", { method: "POST" });
       window.location.href = "/login";
+    }
+
+    async function copyCmd(btn, text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        const orig = btn.textContent;
+        btn.textContent = "Copied";
+        setTimeout(() => { btn.textContent = orig; }, 1500);
+      } catch (_) {}
     }
 
     loadHealth();

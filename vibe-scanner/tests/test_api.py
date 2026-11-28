@@ -29,6 +29,7 @@ def test_api_scan_lifecycle_and_health(tmp_path: Path, monkeypatch: pytest.Monke
         assert "rescanRepo(" in home.text
         assert "progress-bar" in home.text
         assert "Audit Pipeline" in home.text
+        assert "Production Hardening Blueprints" in home.text
         assert "Module 1" not in home.text
         assert client.get("/api/v1/scans/not-a-uuid").status_code == 400
         assert client.get("/api/v1/scans/not-a-uuid/report.html").status_code == 400
