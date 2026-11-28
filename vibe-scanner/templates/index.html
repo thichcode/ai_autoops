@@ -3,67 +3,67 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Vibe-Audit Kit — Security Compliance &amp; Readiness Portal</title>
+  <title>Vibe-Audit Kit — Security Release Flow</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #0a0f1c;
-      --surface: #111827;
-      --surface-subtle: #0f172a;
-      --surface-hover: #1e293b;
-      --border: #1f2937;
-      --border-strong: #334155;
-      --text: #f8fafc;
-      --text-secondary: #cbd5e1;
-      --muted: #94a3b8;
-      --brand: #38bdf8;
-      --brand-strong: #0ea5e9;
-      --brand-ink: #082f49;
-      --brand-soft: rgba(56, 189, 248, 0.12);
-      --focus-ring: rgba(56, 189, 248, 0.25);
+      --bg: #0c0d10;
+      --surface: #14161c;
+      --surface-2: #1b1e26;
+      --surface-hover: #222631;
+      --border: #262934;
+      --border-strong: #363b4a;
+      --text: #f4f4f6;
+      --text-2: #c4c9d4;
+      --muted: #8b92a2;
+      --accent: #f59e0b;
+      --accent-hover: #d97706;
+      --accent-ink: #110c02;
+      --accent-soft: rgba(245, 158, 11, 0.14);
+      --focus-ring: rgba(245, 158, 11, 0.25);
+      --ok: #10b981;
+      --ok-soft: rgba(16, 185, 129, 0.14);
       --critical: #ef4444;
       --critical-soft: rgba(239, 68, 68, 0.14);
       --high: #f97316;
       --high-soft: rgba(249, 115, 22, 0.14);
       --medium: #eab308;
       --medium-soft: rgba(234, 179, 8, 0.14);
-      --ok: #10b981;
-      --ok-soft: rgba(16, 185, 129, 0.14);
-      --code-bg: #020617;
-      --code-text: #cbd5e1;
+      --code-bg: #090a0d;
+      --code-text: #d1d5db;
     }
     :root[data-theme="light"] {
-      --bg: #f6f8fb;
+      --bg: #faf9f6;
       --surface: #ffffff;
-      --surface-subtle: #f8fafc;
-      --surface-hover: #f1f5f9;
-      --border: #e2e8f0;
-      --border-strong: #cbd5e1;
-      --text: #0f172a;
-      --text-secondary: #334155;
-      --muted: #64748b;
-      --brand: #0284c7;
-      --brand-strong: #0369a1;
-      --brand-ink: #ffffff;
-      --brand-soft: rgba(2, 132, 199, 0.1);
-      --focus-ring: rgba(2, 132, 199, 0.18);
+      --surface-2: #f3f1ec;
+      --surface-hover: #eae6de;
+      --border: #e5e1d8;
+      --border-strong: #cbc5b9;
+      --text: #111318;
+      --text-2: #374151;
+      --muted: #6b7280;
+      --accent: #d97706;
+      --accent-hover: #b45309;
+      --accent-ink: #ffffff;
+      --accent-soft: rgba(217, 119, 6, 0.1);
+      --focus-ring: rgba(217, 119, 6, 0.2);
+      --ok: #059669;
+      --ok-soft: #ecfdf5;
       --critical: #dc2626;
       --critical-soft: #fef2f2;
       --high: #ea580c;
       --high-soft: #fff7ed;
-      --medium: #b45309;
-      --medium-soft: #fffbeb;
-      --ok: #059669;
-      --ok-soft: #ecfdf5;
-      --code-bg: #f1f5f9;
-      --code-text: #0f172a;
+      --medium: #a16207;
+      --medium-soft: #fefce8;
+      --code-bg: #f3f1ec;
+      --code-text: #111318;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       background: var(--bg);
       color: var(--text);
       font-size: 14px;
@@ -72,6 +72,10 @@
       min-height: 100vh;
       transition: background 0.2s, color 0.2s;
     }
+    h1, h2, h3, .display { font-family: "Space Grotesk", "Inter", sans-serif; letter-spacing: -0.025em; }
+    .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+    /* Top Bar */
     .topbar {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
@@ -80,230 +84,182 @@
       z-index: 20;
     }
     .topbar-inner {
-      max-width: 1180px;
+      max-width: 1160px;
       margin: 0 auto;
-      padding: 14px 24px 0;
-    }
-    .header-row {
+      padding: 12px 24px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 16px;
       flex-wrap: wrap;
-      padding-bottom: 14px;
     }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
+    .brand { display: flex; align-items: center; gap: 11px; }
     .brand-mark {
-      width: 34px;
-      height: 34px;
-      border-radius: 8px;
-      background: var(--brand-soft);
-      border: 1px solid var(--border-strong);
+      width: 32px;
+      height: 32px;
+      border-radius: 7px;
+      background: var(--accent);
+      color: var(--accent-ink);
       display: grid;
       place-items: center;
-      color: var(--brand);
       flex-shrink: 0;
     }
-    .brand h1 {
-      margin: 0;
-      font-size: 17px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-    }
-    .brand p {
-      margin: 1px 0 0;
-      font-size: 12px;
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 700; }
+    .brand-tag {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
       color: var(--muted);
     }
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
+    .nav-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+    .nav-tab {
+      width: auto;
+      padding: 6px 13px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
     }
-    .status-chip {
+    .nav-tab:hover { color: var(--text); background: var(--surface-2); }
+    .nav-tab.active {
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+      color: var(--accent);
+    }
+    .header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .chip {
       display: inline-flex;
       align-items: center;
       gap: 6px;
       padding: 5px 10px;
-      border-radius: 999px;
+      border-radius: 6px;
       font-size: 12px;
       font-weight: 500;
-      background: var(--surface-subtle);
+      background: var(--surface-2);
       border: 1px solid var(--border);
-      color: var(--text-secondary);
+      color: var(--text-2);
       white-space: nowrap;
     }
     .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
     .dot.on { background: var(--ok); }
-    .nav-tabs {
-      display: flex;
-      gap: 20px;
-      overflow-x: auto;
-    }
-    .nav-tab {
-      width: auto;
-      background: transparent;
-      border: none;
-      border-bottom: 2px solid transparent;
-      border-radius: 0;
-      padding: 10px 2px;
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--muted);
-      cursor: pointer;
-      white-space: nowrap;
-      transition: color 0.15s, border-color 0.15s;
-    }
-    .nav-tab:hover { color: var(--text); }
-    .nav-tab.active {
-      color: var(--brand);
-      border-bottom-color: var(--brand);
-    }
-    .container { max-width: 1180px; margin: 0 auto; padding: 24px 24px 64px; }
+
+    .container { max-width: 1160px; margin: 0 auto; padding: 24px 24px 64px; }
     .tab-pane { display: none; }
     .tab-pane.active { display: block; }
 
-    /* Posture Overview Strip */
-    .posture-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 14px;
-      margin-bottom: 20px;
-    }
-    @media (max-width: 900px) { .posture-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 520px) { .posture-grid { grid-template-columns: minmax(0, 1fr); } }
-    .posture-card {
+    /* Flow Blocks */
+    .flow-stack { display: flex; flex-direction: column; gap: 18px; }
+    .flow-card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 16px 18px;
+      border-radius: 12px;
+      padding: 20px 22px;
       min-width: 0;
     }
-    .posture-label {
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--muted);
-      margin-bottom: 6px;
-    }
-    .posture-val {
-      font-size: 24px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      font-variant-numeric: tabular-nums;
-      color: var(--text);
-    }
-    .posture-sub {
-      font-size: 12px;
-      color: var(--muted);
-      margin-top: 4px;
-    }
-
-    /* Main Workspace Grid */
-    .grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-      gap: 20px;
-      margin-bottom: 20px;
-    }
-    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    @media (max-width: 860px) {
-      .grid { grid-template-columns: minmax(0, 1fr); }
-      .row-2 { grid-template-columns: 1fr; }
-    }
-    @media (max-width: 640px) { .col-time { display: none; } }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 20px;
-      min-width: 0;
-    }
-    .card-head {
+    .flow-step-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
       flex-wrap: wrap;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
-    .card h2 {
-      margin: 0;
-      font-size: 15px;
-      font-weight: 600;
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
       color: var(--text);
-      letter-spacing: -0.01em;
     }
+    .step-num-pill {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    /* Mode Selector */
     .mode-switch {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 4px;
-      margin-bottom: 16px;
-      background: var(--surface-subtle);
-      padding: 4px;
-      border-radius: 8px;
+      display: inline-flex;
+      background: var(--surface-2);
       border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 4px;
     }
     .mode-btn {
-      width: 100%;
-      padding: 7px 10px;
+      width: auto;
+      padding: 6px 12px;
       border-radius: 6px;
+      border: none;
       background: transparent;
       color: var(--muted);
       font-size: 12px;
       font-weight: 600;
-      border: 1px solid transparent;
       cursor: pointer;
+      white-space: nowrap;
     }
     .mode-btn.active {
       background: var(--surface);
       color: var(--text);
-      border-color: var(--border-strong);
+      border: 1px solid var(--border-strong);
     }
-    label { display: block; font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; font-weight: 500; }
+
+    /* Form Controls */
+    .form-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: end;
+    }
+    @media (max-width: 900px) { .form-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+    @media (max-width: 560px) { .form-grid { grid-template-columns: minmax(0, 1fr); } }
+    label { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 5px; }
     input, select {
       width: 100%;
       padding: 9px 12px;
       border-radius: 8px;
       border: 1px solid var(--border-strong);
-      background: var(--surface-subtle);
+      background: var(--code-bg);
       color: var(--text);
       font-size: 13px;
       font-family: inherit;
-      margin-bottom: 14px;
       outline: none;
       transition: border-color 0.15s, box-shadow 0.15s;
     }
     input:focus, select:focus {
-      border-color: var(--brand);
+      border-color: var(--accent);
       box-shadow: 0 0 0 3px var(--focus-ring);
     }
     .btn-primary {
-      width: 100%;
-      padding: 10px 16px;
+      width: auto;
+      padding: 10px 18px;
       border: none;
       border-radius: 8px;
-      background: var(--brand);
-      color: var(--brand-ink);
-      font-weight: 600;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-weight: 700;
       font-size: 13px;
       cursor: pointer;
-      transition: background 0.15s, transform 0.1s;
+      white-space: nowrap;
     }
-    .btn-primary:hover { background: var(--brand-strong); }
-    .btn-primary:active { transform: translateY(1px); }
+    .btn-primary:hover { background: var(--accent-hover); }
     .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-ghost {
       width: auto;
-      padding: 5px 11px;
+      padding: 6px 11px;
       border-radius: 7px;
-      background: var(--surface-subtle);
-      color: var(--text-secondary);
+      background: var(--surface-2);
+      color: var(--text-2);
       border: 1px solid var(--border-strong);
       font-size: 12px;
       font-weight: 500;
@@ -312,46 +268,92 @@
     }
     .btn-ghost:hover { background: var(--surface-hover); color: var(--text); }
 
-    /* Progress & Summary */
-    .prog-wrap { margin: 14px 0 10px; }
-    .prog-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-    .prog-track { width: 100%; height: 6px; border-radius: 999px; background: var(--surface-subtle); border: 1px solid var(--border); overflow: hidden; }
-    .prog-fill { height: 100%; width: 0%; background: var(--brand); transition: width 0.35s ease; }
-    .prog-fill.done { background: var(--ok); }
-    .prog-fill.err { background: var(--critical); }
-    .stages { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 14px; }
-    .stage {
+    /* Live Connected Pipeline Flow */
+    .pipeline-flow {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      position: relative;
+      margin: 8px 0 14px;
+    }
+    @media (max-width: 860px) { .pipeline-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 500px) { .pipeline-flow { grid-template-columns: minmax(0, 1fr); } }
+    .flow-node {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px 13px;
+      position: relative;
+      transition: border-color 0.2s, background 0.2s;
+      min-width: 0;
+    }
+    .flow-node.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .flow-node.done {
+      border-color: var(--ok);
+      background: var(--ok-soft);
+    }
+    .flow-node.err {
+      border-color: var(--critical);
+      background: var(--critical-soft);
+    }
+    .node-idx {
+      font-family: "JetBrains Mono", monospace;
       font-size: 11px;
       font-weight: 600;
-      padding: 3px 8px;
-      border-radius: 6px;
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
       color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.02em;
-    }
-    .stage.active { border-color: var(--brand); color: var(--brand); background: var(--brand-soft); }
-    .stage.done { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
-
-    .sev-bar {
+      margin-bottom: 4px;
       display: flex;
-      height: 6px;
-      border-radius: 999px;
-      overflow: hidden;
-      background: var(--surface-subtle);
-      margin-bottom: 12px;
-      gap: 2px;
+      justify-content: space-between;
+      align-items: center;
     }
-    .sev-seg { height: 100%; transition: width 0.3s ease; }
-    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
-    .kpi { padding: 12px; border-radius: 8px; background: var(--surface-subtle); border: 1px solid var(--border); text-align: center; }
-    .kpi .num { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+    .flow-node.active .node-idx { color: var(--accent); }
+    .flow-node.done .node-idx { color: var(--ok); }
+    .flow-node.err .node-idx { color: var(--critical); }
+    .node-title { font-size: 13px; font-weight: 600; color: var(--text); }
+    .node-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .prog-track { width: 100%; height: 5px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-bottom: 10px; }
+    .prog-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.35s ease; }
+    .prog-fill.done { background: var(--ok); }
+    .prog-fill.err { background: var(--critical); }
+
+    /* Verdict & Output */
+    .verdict-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+    @media (max-width: 820px) { .verdict-row { grid-template-columns: minmax(0, 1fr); } }
+    .verdict-stamp {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    .verdict-stamp.pass { background: var(--ok-soft); color: var(--ok); border: 1px solid rgba(16, 185, 129, 0.35); }
+    .verdict-stamp.block { background: var(--critical-soft); color: var(--critical); border: 1px solid rgba(239, 68, 68, 0.35); }
+    .verdict-stamp.run { background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(245, 158, 11, 0.35); }
+
+    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    .kpi { padding: 10px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); text-align: center; }
+    .kpi .num { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
     .kpi.crit .num { color: var(--critical); }
     .kpi.high .num { color: var(--high); }
     .kpi.med .num { color: var(--medium); }
-    .kpi .lbl { font-size: 12px; color: var(--muted); margin-top: 3px; }
-    .actions { display: flex; gap: 10px; margin-top: 14px; }
+    .kpi .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .actions { display: flex; gap: 8px; }
     .btn-link {
       flex: 1;
       text-align: center;
@@ -362,65 +364,48 @@
       text-decoration: none;
       border: 1px solid var(--border-strong);
       color: var(--text);
-      background: var(--surface-subtle);
+      background: var(--surface-2);
     }
-    .btn-link.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+    .btn-link.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
     .btn-link:hover { filter: brightness(1.06); }
 
-    /* Ledger Table */
+    /* History Ledger */
     .filter-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .filter-bar input { width: 210px; margin: 0; padding: 6px 10px; font-size: 12px; }
-    .filter-bar select { width: 130px; margin: 0; padding: 6px 10px; font-size: 12px; }
+    .filter-bar input { width: 200px; padding: 6px 10px; font-size: 12px; }
+    .filter-bar select { width: 125px; padding: 6px 10px; font-size: 12px; }
     .table-wrap { width: 100%; overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-    th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-weight: 600; font-size: 12px; background: var(--surface-subtle); }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
     tbody tr:hover { background: var(--surface-hover); }
-    .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    @media (max-width: 640px) { .col-time { display: none; } }
+
     .badge {
       display: inline-block;
       padding: 2px 8px;
-      border-radius: 999px;
+      border-radius: 6px;
       font-size: 11px;
       font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 0.02em;
     }
     .badge.completed { background: var(--ok-soft); color: var(--ok); }
-    .badge.running, .badge.queued { background: var(--brand-soft); color: var(--brand); }
+    .badge.running, .badge.queued { background: var(--accent-soft); color: var(--accent); }
     .badge.failed { background: var(--critical-soft); color: var(--critical); }
-    .sev-pill {
-      display: inline-block;
-      padding: 2px 7px;
-      border-radius: 6px;
-      font-size: 12px;
-      font-weight: 600;
-      margin-right: 4px;
-    }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 12px; font-weight: 600; margin-right: 4px; }
     .sev-pill.c { background: var(--critical-soft); color: var(--critical); }
     .sev-pill.h { background: var(--high-soft); color: var(--high); }
     .sev-pill.m { background: var(--medium-soft); color: var(--medium); }
 
     .muted { color: var(--muted); font-size: 12px; }
     .error-box { background: var(--critical-soft); border: 1px solid rgba(239, 68, 68, 0.35); color: var(--critical); padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 10px; }
-    .guide-list { margin: 10px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-secondary); line-height: 1.75; }
-
-    /* Pipeline & Blueprints */
-    .pipeline-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
-    @media (max-width: 900px) { .pipeline-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 520px) { .pipeline-grid { grid-template-columns: minmax(0, 1fr); } }
-    .step-card { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 14px; min-width: 0; }
-    .step-num { font-size: 11px; font-weight: 700; color: var(--brand); text-transform: uppercase; margin-bottom: 4px; letter-spacing: 0.03em; }
-    .step-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 5px; }
-    .step-desc { font-size: 12px; color: var(--muted); line-height: 1.5; }
     .bp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
     @media (max-width: 900px) { .bp-grid { grid-template-columns: minmax(0, 1fr); } }
-    .bp-card { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .bp-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 15px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
     .bp-cmd {
       background: var(--code-bg);
       border: 1px solid var(--border);
       border-radius: 6px;
-      padding: 10px 12px;
+      padding: 9px 11px;
       font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 12px;
       color: var(--code-text);
@@ -429,256 +414,212 @@
       max-width: 100%;
       margin-top: auto;
     }
-    .tool-strip {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 16px;
-      padding-top: 14px;
-      border-top: 1px solid var(--border);
-    }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="header-row">
-        <div class="brand">
-          <div class="brand-mark" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-              <path d="m9 12 2 2 4-4"></path>
-            </svg>
-          </div>
-          <div>
-            <h1>Vibe-Audit Kit</h1>
-            <p>Production Security &amp; Compliance Portal</p>
-          </div>
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            <path d="m9 12 2 2 4-4"></path>
+          </svg>
         </div>
-        <div class="header-actions">
-          <span class="status-chip" id="engine-summary"><span class="dot"></span>Checking scanners...</span>
-          <button id="theme-btn" type="button" class="btn-ghost" onclick="cycleTheme()">Theme: Auto</button>
-          {% if otp_enabled %}
-          <button type="button" class="btn-ghost" onclick="logout()">Sign Out</button>
-          {% endif %}
+        <div>
+          <h1>Vibe-Audit Kit</h1>
+          <div class="brand-tag">Security Release Flow</div>
         </div>
       </div>
 
-      <nav class="nav-tabs" aria-label="Workspace views">
-        <button type="button" class="nav-tab active" data-tab="tab-audit" onclick="switchTab('tab-audit', this)">Audit Console</button>
-        <button type="button" class="nav-tab" data-tab="tab-pipeline" onclick="switchTab('tab-pipeline', this)">Pipeline &amp; Quality Gates</button>
-        <button type="button" class="nav-tab" data-tab="tab-blueprints" onclick="switchTab('tab-blueprints', this)">Hardening Blueprints &amp; CI</button>
+      <nav class="nav-pills" aria-label="Workspace views">
+        <button type="button" class="nav-tab active" data-tab="tab-audit" onclick="switchTab('tab-audit', this)">Audit Flow</button>
+        <button type="button" class="nav-tab" data-tab="tab-pipeline" onclick="switchTab('tab-pipeline', this)">Gates &amp; Rules</button>
+        <button type="button" class="nav-tab" data-tab="tab-blueprints" onclick="switchTab('tab-blueprints', this)">Hardening &amp; CI</button>
       </nav>
+
+      <div class="header-right">
+        <span class="chip" id="engine-summary"><span class="dot"></span>Checking engines...</span>
+        <button id="theme-btn" type="button" class="btn-ghost" onclick="cycleTheme()">Theme: Auto</button>
+        {% if otp_enabled %}
+        <button type="button" class="btn-ghost" onclick="logout()">Sign Out</button>
+        {% endif %}
+      </div>
     </div>
   </header>
 
   <main class="container">
     <div id="tab-audit" class="tab-pane active">
-      <section class="posture-grid" aria-label="Security posture overview">
-        <div class="posture-card">
-          <div class="posture-label">Recent Audits</div>
-          <div class="posture-val" id="posture-total">-</div>
-          <div class="posture-sub">Code &amp; infrastructure runs</div>
-        </div>
-        <div class="posture-card">
-          <div class="posture-label">Zero-Critical Pass Rate</div>
-          <div class="posture-val" id="posture-pass" style="color:var(--ok);">-</div>
-          <div class="posture-sub">Completed audits with 0 Critical</div>
-        </div>
-        <div class="posture-card">
-          <div class="posture-label">Critical Findings</div>
-          <div class="posture-val" id="posture-crit" style="color:var(--critical);">-</div>
-          <div class="posture-sub">Across recent completed audits</div>
-        </div>
-        <div class="posture-card">
-          <div class="posture-label">Scanner Coverage</div>
-          <div class="posture-val" id="posture-tools">-</div>
-          <div class="posture-sub">Active security engines</div>
-        </div>
-      </section>
-
-      <div class="grid">
-        <section class="card">
-          <div class="card-head">
-            <h2>Start New Audit</h2>
-          </div>
-          <div class="mode-switch">
-            <button type="button" id="mode-git-btn" class="mode-btn active" onclick="switchMode('git')">Git Repository</button>
-            <button type="button" id="mode-infra-btn" class="mode-btn" onclick="switchMode('infra')">Server / K8s Host</button>
+      <div class="flow-stack">
+        <!-- STEP 1: TARGET INPUT -->
+        <section class="flow-card">
+          <div class="flow-step-head">
+            <div class="step-badge"><span class="step-num-pill">01</span> Select Target &amp; Launch Audit</div>
+            <div class="mode-switch">
+              <button type="button" id="mode-git-btn" class="mode-btn active" onclick="switchMode('git')">Git Repository</button>
+              <button type="button" id="mode-infra-btn" class="mode-btn" onclick="switchMode('infra')">Linux / K8s / Windows Host</button>
+            </div>
           </div>
 
           <div id="mode-git-panel">
-            <form id="scan-form">
-              <label for="repo_url">GitHub / GitLab Repository URL *</label>
-              <input id="repo_url" type="url" required placeholder="https://github.com/owner/vibe-app" />
-              <div class="row-2">
-                <div>
-                  <label for="client_name">Client / Project Name</label>
-                  <input id="client_name" type="text" placeholder="e.g. FinTech MVP" />
-                </div>
-                <div>
-                  <label for="git_token">Git Access Token (Private Repo)</label>
-                  <input id="git_token" type="password" placeholder="ghp_... (optional)" />
-                </div>
+            <form id="scan-form" class="form-grid">
+              <div>
+                <label for="repo_url">Repository URL *</label>
+                <input id="repo_url" type="url" required placeholder="https://github.com/owner/vibe-app" />
               </div>
-              <button id="submit-btn" class="btn-primary" type="submit">Scan &amp; Generate Report</button>
+              <div>
+                <label for="client_name">Client / Project</label>
+                <input id="client_name" type="text" placeholder="e.g. FinTech MVP" />
+              </div>
+              <div>
+                <label for="git_token">Git Token (Private)</label>
+                <input id="git_token" type="password" placeholder="ghp_... (optional)" />
+              </div>
+              <button id="submit-btn" class="btn-primary" type="submit">Run Audit Flow &rarr;</button>
             </form>
             <div id="form-error" class="error-box" style="display:none;"></div>
           </div>
 
           <div id="mode-infra-panel" style="display:none;">
-            <p class="muted" style="margin-top:0;">Generate a 30-minute single-use command for your client to run on their Linux VPS or K8s jumpbox. Raw host evidence is evaluated server-side and saved to Recent Audits.</p>
-            <label for="infra_client_name">Client / Environment Name</label>
-            <input id="infra_client_name" type="text" placeholder="e.g. Acme Prod VPS" />
-            <button id="infra-btn" class="btn-primary" type="button" onclick="generateInfraToken()">Generate 1-Time Audit Command</button>
+            <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;">
+              <div style="flex:1;min-width:220px;">
+                <label for="infra_client_name">Client / Host Label</label>
+                <input id="infra_client_name" type="text" placeholder="e.g. Prod VPS / Win-Host / K8s Cluster" />
+              </div>
+              <button id="infra-btn" class="btn-primary" type="button" onclick="generateInfraToken()">Generate 1-Time Host Command &rarr;</button>
+            </div>
             <div id="infra-error" class="error-box" style="display:none;"></div>
             <div id="infra-cmd-wrap" style="display:none;margin-top:14px;">
-              <label>Linux VPS / K8s Jumpbox (Bash):</label>
-              <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">
-                <div id="infra-cmd-box" class="bp-cmd" style="flex:1;margin:0;"></div>
-                <button type="button" class="btn-ghost" onclick="copyCmd(this, document.getElementById('infra-cmd-box').textContent)">Copy</button>
-              </div>
-              <label>Windows Server / Host (PowerShell):</label>
-              <div style="display:flex;gap:8px;align-items:center;">
-                <div id="infra-win-box" class="bp-cmd" style="flex:1;margin:0;"></div>
-                <button type="button" class="btn-ghost" onclick="copyCmd(this, document.getElementById('infra-win-box').textContent)">Copy</button>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;">
+                <div>
+                  <label>Linux VPS / K8s Jumpbox (Bash):</label>
+                  <div style="display:flex;gap:8px;align-items:center;">
+                    <div id="infra-cmd-box" class="bp-cmd" style="flex:1;margin:0;"></div>
+                    <button type="button" class="btn-ghost" onclick="copyCmd(this, document.getElementById('infra-cmd-box').textContent)">Copy</button>
+                  </div>
+                </div>
+                <div>
+                  <label>Windows Server / Host (Run as Admin):</label>
+                  <div style="display:flex;gap:8px;align-items:center;">
+                    <div id="infra-win-box" class="bp-cmd" style="flex:1;margin:0;"></div>
+                    <button type="button" class="btn-ghost" onclick="copyCmd(this, document.getElementById('infra-win-box').textContent)">Copy</button>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
-
-          <div class="tool-strip" id="health-pills">
-            <span class="status-chip"><span class="dot"></span>Loading tools...</span>
           </div>
         </section>
 
-        <section class="card">
-          <div class="card-head">
-            <h2>Live Scan Progress &amp; Summary</h2>
-            <span id="active-status" class="badge" style="display:none;"></span>
+        <!-- STEP 2 & 3: LIVE PIPELINE FLOW & VERDICT -->
+        <section class="flow-card">
+          <div class="flow-step-head">
+            <div class="step-badge"><span class="step-num-pill">02</span> Live Audit Pipeline &amp; Release Verdict</div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span id="prog-label" class="muted">Idle — launch an audit or pick one from the ledger below</span>
+              <strong id="prog-pct" class="mono" style="font-size:12px;color:var(--text);display:none;">0%</strong>
+            </div>
           </div>
-          <div id="active-empty">
-            <div class="muted">Select an audit below or launch a new scan to inspect compliance findings:</div>
-            <ol class="guide-list">
-              <li>Choose <strong>Git Repository</strong> (secrets, SAST, CVEs, SonarQube, Docker) or <strong>Server / K8s Host</strong> (CIS OS, SSH, Docker, K8s policies).</li>
-              <li>Run the scan or execute the one-time command on the target host.</li>
-              <li>Export the client-facing <strong>HTML / PDF</strong> compliance report.</li>
-            </ol>
+
+          <div class="prog-track"><div id="progress-bar" class="prog-fill"></div></div>
+          <div class="pipeline-flow" id="stage-list">
+            <div class="flow-node"><div class="node-idx"><span>01</span><span>WAIT</span></div><div class="node-title">Clone &amp; Secrets</div><div class="node-sub">Gitleaks · TruffleHog · Env</div></div>
+            <div class="flow-node"><div class="node-idx"><span>02</span><span>WAIT</span></div><div class="node-title">SAST &amp; AI Deps</div><div class="node-sub">Semgrep · Trivy · Packages</div></div>
+            <div class="flow-node"><div class="node-idx"><span>03</span><span>WAIT</span></div><div class="node-title">Infra &amp; Quality</div><div class="node-sub">Docker · BaaS · SonarQube</div></div>
+            <div class="flow-node"><div class="node-idx"><span>04</span><span>WAIT</span></div><div class="node-title">AI Red-Team</div><div class="node-sub">Masked Risk Synthesis</div></div>
+            <div class="flow-node"><div class="node-idx"><span>05</span><span>WAIT</span></div><div class="node-title">Release Gate</div><div class="node-sub">HTML &amp; PDF Dossier</div></div>
           </div>
-          <div id="active-panel" style="display:none;">
-            <strong id="active-repo" class="mono" style="display:block;word-break:break-all;color:var(--text);"></strong>
-            <div class="prog-wrap">
-              <div class="prog-head">
-                <span id="prog-label">Initializing...</span>
-                <strong id="prog-pct" style="color:var(--text);">0%</strong>
+
+          <div id="active-panel" class="verdict-row" style="display:none;">
+            <div>
+              <div id="verdict-stamp" class="verdict-stamp run">RUNNING</div>
+              <div id="active-repo" class="mono" style="font-size:13px;font-weight:600;word-break:break-all;margin-bottom:8px;"></div>
+              <div id="active-summary" style="font-size:13px;color:var(--text-2);line-height:1.55;"></div>
+              <div id="active-error" class="error-box" style="display:none;"></div>
+            </div>
+            <div>
+              <div class="kpis">
+                <div class="kpi crit"><div class="num" id="kpi-crit">0</div><div class="lbl">Critical</div></div>
+                <div class="kpi high"><div class="num" id="kpi-high">0</div><div class="lbl">High</div></div>
+                <div class="kpi med"><div class="num" id="kpi-med">0</div><div class="lbl">Medium</div></div>
               </div>
-              <div class="prog-track"><div id="progress-bar" class="prog-fill"></div></div>
+              <div class="actions" id="active-actions" style="display:none;">
+                <a id="link-html" class="btn-link primary" target="_blank">Open HTML Report</a>
+                <a id="link-pdf" class="btn-link" target="_blank">Download PDF</a>
+              </div>
             </div>
-            <div class="stages" id="stage-list"></div>
-            <div class="sev-bar" id="sev-bar" aria-hidden="true">
-              <div id="sev-c" class="sev-seg" style="width:0%;background:var(--critical);"></div>
-              <div id="sev-h" class="sev-seg" style="width:0%;background:var(--high);"></div>
-              <div id="sev-m" class="sev-seg" style="width:0%;background:var(--medium);"></div>
+          </div>
+        </section>
+
+        <!-- STEP 4: AUDIT LEDGER -->
+        <section class="flow-card">
+          <div class="flow-step-head">
+            <div class="step-badge"><span class="step-num-pill">03</span> Recent Audits Ledger</div>
+            <div class="filter-bar">
+              <input id="filter-query" type="search" placeholder="Filter repo or client..." oninput="renderHistoryTable()" />
+              <select id="filter-status" onchange="renderHistoryTable()">
+                <option value="all">All statuses</option>
+                <option value="completed">Completed</option>
+                <option value="running">Running</option>
+                <option value="failed">Failed</option>
+              </select>
+              <a href="/docs" target="_blank" class="muted" style="text-decoration:none;margin-left:4px;">API Docs &rarr;</a>
             </div>
-            <div class="kpis">
-              <div class="kpi crit"><div class="num" id="kpi-crit">0</div><div class="lbl">Critical</div></div>
-              <div class="kpi high"><div class="num" id="kpi-high">0</div><div class="lbl">High</div></div>
-              <div class="kpi med"><div class="num" id="kpi-med">0</div><div class="lbl">Medium</div></div>
-            </div>
-            <div id="active-summary" style="font-size:13px;line-height:1.55;color:var(--text-secondary);"></div>
-            <div id="active-error" class="error-box" style="display:none;"></div>
-            <div class="actions" id="active-actions" style="display:none;">
-              <a id="link-html" class="btn-link primary" target="_blank">Open HTML Report</a>
-              <a id="link-pdf" class="btn-link" target="_blank">Download PDF</a>
-            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Repository / Host</th>
+                  <th>Status</th>
+                  <th>Findings</th>
+                  <th class="col-time">Timestamp (UTC)</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="history-body">
+                <tr><td colspan="5" class="muted">Loading...</td></tr>
+              </tbody>
+            </table>
           </div>
         </section>
       </div>
-
-      <section class="card">
-        <div class="card-head">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <h2>Recent Audits</h2>
-            <a href="/docs" target="_blank" class="muted" style="text-decoration:none;">Swagger API Docs &rarr;</a>
-          </div>
-          <div class="filter-bar">
-            <input id="filter-query" type="search" placeholder="Filter repo or client..." oninput="renderHistoryTable()" />
-            <select id="filter-status" onchange="renderHistoryTable()">
-              <option value="all">All statuses</option>
-              <option value="completed">Completed</option>
-              <option value="running">Running</option>
-              <option value="failed">Failed</option>
-            </select>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Repository / Host</th>
-                <th>Status</th>
-                <th>Severity Breakdown</th>
-                <th class="col-time">Timestamp (UTC)</th>
-                <th>Reports</th>
-              </tr>
-            </thead>
-            <tbody id="history-body">
-              <tr><td colspan="5" class="muted">Loading...</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
     </div>
 
+    <!-- TAB 2: PIPELINE & GATES -->
     <div id="tab-pipeline" class="tab-pane">
-      <section class="card">
-        <div class="card-head">
-          <h2>Audit Pipeline &amp; Quality Gates</h2>
-          <span class="muted">Automated 5-stage security &amp; production readiness workflow</span>
+      <section class="flow-card">
+        <div class="flow-step-head">
+          <h2 style="margin:0;">Audit Pipeline &amp; Quality Gates</h2>
+          <span class="muted">Every stage must clear its release gate before shipping to production</span>
         </div>
-        <div class="pipeline-grid">
-          <div class="step-card">
-            <div class="step-num">Step 1 &middot; Clone</div>
-            <div class="step-title">SSRF-Safe Git Clone</div>
-            <div class="step-desc">Validates public URL, blocks private IPs, and clones full commit history for deep inspection.</div>
-          </div>
-          <div class="step-card">
-            <div class="step-num">Step 2 &middot; Secrets</div>
-            <div class="step-title">Secrets &amp; Env Leaks</div>
-            <div class="step-desc">Gitleaks + TruffleHog + <code>NEXT_PUBLIC_</code> / <code>VITE_</code> scan (skips test fixtures). Gate: <strong>0</strong> leaks.</div>
-          </div>
-          <div class="step-card">
-            <div class="step-num">Step 3 &middot; Code &amp; Deps</div>
-            <div class="step-title">SAST, CVEs &amp; AI Packages</div>
-            <div class="step-desc">Semgrep OWASP + Trivy FS + NPM/PyPI hallucination check. Gate: <strong>0</strong> Critical/High.</div>
-          </div>
-          <div class="step-card">
-            <div class="step-num">Step 4 &middot; Infra &amp; Quality</div>
-            <div class="step-title">Container, BaaS &amp; SonarQube</div>
-            <div class="step-desc">Dockerfile/Image CVEs, Supabase RLS probe, SonarQube (Gate: <strong>Blocker+Critical+Hotspot = 0</strong>).</div>
-          </div>
-          <div class="step-card">
-            <div class="step-num">Step 5 &middot; Report</div>
-            <div class="step-title">AI Red-Team &amp; PDF</div>
-            <div class="step-desc">Secret-masked LLM executive summary, Scan Coverage table, and exportable HTML/PDF report.</div>
-          </div>
+        <div class="pipeline-flow">
+          <div class="flow-node done"><div class="node-idx"><span>STEP 1</span></div><div class="node-title">SSRF-Safe Git Clone</div><div class="node-sub">Blocks private IPs and clones full commit history.</div></div>
+          <div class="flow-node done"><div class="node-idx"><span>STEP 2</span></div><div class="node-title">Secrets &amp; Env Leaks</div><div class="node-sub">Gitleaks + TruffleHog + NEXT_PUBLIC/VITE check. Gate: 0 leaks.</div></div>
+          <div class="flow-node done"><div class="node-idx"><span>STEP 3</span></div><div class="node-title">SAST &amp; AI Packages</div><div class="node-sub">Semgrep OWASP + Trivy FS + NPM/PyPI check. Gate: 0 Crit/High.</div></div>
+          <div class="flow-node done"><div class="node-idx"><span>STEP 4</span></div><div class="node-title">Infra &amp; SonarQube</div><div class="node-sub">Docker CVEs, BaaS RLS, Sonar (Blocker+Crit+Hotspot = 0).</div></div>
+          <div class="flow-node done"><div class="node-idx"><span>STEP 5</span></div><div class="node-title">AI Red-Team &amp; PDF</div><div class="node-sub">Masked LLM synthesis + HTML/PDF executive dossier.</div></div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid var(--border);" id="health-pills">
+          <span class="chip"><span class="dot"></span>Loading tools...</span>
         </div>
       </section>
     </div>
 
+    <!-- TAB 3: HARDENING & CI -->
     <div id="tab-blueprints" class="tab-pane">
-      <section class="card">
-        <div class="card-head">
-          <h2>Production Hardening Blueprints &amp; CI Guardrails</h2>
+      <section class="flow-card">
+        <div class="flow-step-head">
+          <h2 style="margin:0;">Production Hardening Blueprints &amp; CI Guardrails</h2>
           <span class="muted">Clone the <code>ai_ops</code> repository on your target Linux VPS or CI runner before executing</span>
         </div>
         <div class="bp-grid">
           <div class="bp-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-              <div class="step-num" style="margin:0;">Blueprint A &middot; Single VPS</div>
+              <span class="step-num-pill">Blueprint A · Single VPS</span>
               <button type="button" class="btn-ghost" onclick="copyCardCmd(this)">Copy</button>
             </div>
-            <div class="step-title">Docker Production + CIS Stack</div>
-            <div class="step-desc">Deploys Caddy HTTPS, hardened App/Postgres/Redis, LiteLLM AI Cost-Guard, Cloudflare Tunnel, Prometheus/Loki, and CIS Level 1 checks.</div>
+            <div class="node-title">Docker Production + CIS Stack</div>
+            <div class="muted">Caddy HTTPS, hardened App/Postgres/Redis, AI Cost-Guard, Edge Tunnel, Prometheus/Loki, CIS Level 1.</div>
             <div class="bp-cmd">cd blueprints/blueprint-a
 cp .env.example .env
 RUN_CIS_OS_HARDENING=true ./bootstrap.sh</div>
@@ -686,11 +627,11 @@ RUN_CIS_OS_HARDENING=true ./bootstrap.sh</div>
 
           <div class="bp-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-              <div class="step-num" style="margin:0;">Blueprint B &middot; Kubernetes</div>
+              <span class="step-num-pill">Blueprint B · Kubernetes</span>
               <button type="button" class="btn-ghost" onclick="copyCardCmd(this)">Copy</button>
             </div>
-            <div class="step-title">Terraform + K8s Cluster</div>
-            <div class="step-desc">Provisions namespace, multi-replica web/worker deployments, CPU/RAM limits, and liveness probes via your active kubeconfig.</div>
+            <div class="node-title">Terraform + K8s Cluster</div>
+            <div class="muted">Namespace, multi-replica web/worker deployments, CPU/RAM limits, liveness probes.</div>
             <div class="bp-cmd">cd blueprints/blueprint-b
 terraform init
 terraform apply -var="app_image=..."</div>
@@ -698,44 +639,44 @@ terraform apply -var="app_image=..."</div>
 
           <div class="bp-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-              <div class="step-num" style="margin:0;">CIS Hardening &middot; OS &amp; DB</div>
+              <span class="step-num-pill">CIS Hardening · OS &amp; DB</span>
               <button type="button" class="btn-ghost" onclick="copyCardCmd(this)">Copy</button>
             </div>
-            <div class="step-title">CIS Level 1 Audit &amp; Remediation</div>
-            <div class="step-desc">Audits &amp; hardens Ubuntu sysctl, SSH, fail2ban, Docker daemon, and PostgreSQL (<code>scram-sha-256</code>, non-exposed 5432).</div>
+            <div class="node-title">CIS Level 1 Audit &amp; Remediation</div>
+            <div class="muted">Ubuntu sysctl, SSH, fail2ban, Docker daemon, PostgreSQL scram-sha-256.</div>
             <div class="bp-cmd">sudo bash blueprints/shared/cis-hardening/cis-os.sh --dry-run
 bash blueprints/shared/cis-hardening/cis-check.sh</div>
           </div>
 
           <div class="bp-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-              <div class="step-num" style="margin:0;">Backup &amp; 10s Rollback</div>
+              <span class="step-num-pill">Backup &amp; 10s Rollback</span>
               <button type="button" class="btn-ghost" onclick="copyCardCmd(this)">Copy</button>
             </div>
-            <div class="step-title">Automated Backup &amp; Restore Drill</div>
-            <div class="step-desc">Runs <code>pg_dump</code> backups, verifies restore integrity into an isolated check, and supports instant image rollback via <code>rollback-10s.sh</code>.</div>
+            <div class="node-title">Automated Backup &amp; Restore Drill</div>
+            <div class="muted">pg_dump backups, isolated restore verification, instant image rollback.</div>
             <div class="bp-cmd">bash blueprints/shared/backup-rollback/backup.sh
 bash blueprints/shared/backup-rollback/verify-restore.sh</div>
           </div>
 
           <div class="bp-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-              <div class="step-num" style="margin:0;">Edge &amp; AI Cost Guard</div>
+              <span class="step-num-pill">Edge &amp; AI Cost Guard</span>
               <button type="button" class="btn-ghost" onclick="copyCardCmd(this)">Copy</button>
             </div>
-            <div class="step-title">WAF Tunnel &amp; LLM Budget Proxy</div>
-            <div class="step-desc">Zero-open-port Cloudflare Tunnel (<code>edge-shield</code>) plus LiteLLM proxy enforcing per-key RPM and monthly spend caps.</div>
+            <div class="node-title">WAF Tunnel &amp; LLM Budget Proxy</div>
+            <div class="muted">Zero-open-port Cloudflare Tunnel plus LiteLLM RPM &amp; monthly spend caps.</div>
             <div class="bp-cmd">docker compose -f blueprints/shared/edge-shield/docker-compose.tunnel.yml up -d
 docker compose -f blueprints/shared/ai-cost-guard/docker-compose.cost-guard.yml up -d</div>
           </div>
 
           <div class="bp-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-              <div class="step-num" style="margin:0;">CI/CD PR Guardrails</div>
+              <span class="step-num-pill">CI/CD PR Guardrails</span>
               <button type="button" class="btn-ghost" onclick="copyCardCmd(this)">Copy</button>
             </div>
-            <div class="step-title">GitHub Actions &amp; GitLab CI</div>
-            <div class="step-desc">Blocks Pull/Merge Requests on leaked secrets, Critical/High CVEs, or SonarQube Quality Gate failures and posts a PR summary comment.</div>
+            <div class="node-title">GitHub Actions &amp; GitLab CI</div>
+            <div class="muted">Blocks PRs on leaked secrets, Critical/High CVEs, or SonarQube failures.</div>
             <div class="bp-cmd">ci-guardrails/github/vibe-guardrail-nextjs.yml
 ci-guardrails/github/vibe-guardrail-fastapi.yml
 ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
@@ -746,7 +687,14 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
   </main>
 
   <script>
-    const STAGES = ["queued", "cloning", "scanning", "summarizing", "rendering", "completed"];
+    const CODE_NODES = [
+      { key: "cloning", num: "01", title: "Clone & Setup", sub: "SSRF check · full history" },
+      { key: "scanning", num: "02", title: "Secrets & Env", sub: "Gitleaks · TruffleHog" },
+      { key: "scanning", num: "03", title: "SAST & AI Deps", sub: "Semgrep · Trivy · Packages" },
+      { key: "summarizing", num: "04", title: "AI Red-Team", sub: "Masked Risk Synthesis" },
+      { key: "rendering", num: "05", title: "Release Dossier", sub: "HTML & PDF Report" },
+    ];
+    const STAGE_ORDER = ["queued", "cloning", "scanning", "summarizing", "rendering", "completed"];
     let pollTimer = null;
     let infraWaitTimer = null;
     let cachedJobs = [];
@@ -772,19 +720,17 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
         const data = await res.json();
         const entries = Object.entries(data.tools || {});
         const okCount = entries.filter(([, ok]) => ok).length;
-
-        document.getElementById("posture-tools").textContent = `${okCount} / ${entries.length}`;
         const summaryChip = document.getElementById("engine-summary");
         summaryChip.replaceChildren();
         const sDot = document.createElement("span");
         sDot.className = "dot" + (okCount === entries.length ? " on" : "");
-        summaryChip.append(sDot, document.createTextNode(`${okCount}/${entries.length} Engines Ready`));
+        summaryChip.append(sDot, document.createTextNode(`${okCount}/${entries.length} Engines`));
 
         const row = document.getElementById("health-pills");
         row.replaceChildren();
         for (const [name, ok] of entries) {
           const pill = document.createElement("span");
-          pill.className = "status-chip";
+          pill.className = "chip";
           const dot = document.createElement("span");
           dot.className = "dot" + (ok ? " on" : "");
           pill.append(dot, document.createTextNode(name));
@@ -793,74 +739,93 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
       } catch (_) {}
     }
 
-    function updatePosture(jobs) {
-      document.getElementById("posture-total").textContent = String(jobs.length);
-      const completed = jobs.filter((j) => j.status === "completed");
-      if (!completed.length) {
-        document.getElementById("posture-pass").textContent = "-";
-        document.getElementById("posture-crit").textContent = "0";
+    function renderFlowNodes(job) {
+      const container = document.getElementById("stage-list");
+      const isInfra = (job.repo_url || "").startsWith("infra://");
+      if (isInfra) {
+        const tools = job.tool_statuses || [];
+        const nodes = [
+          { num: "01", title: "Host Intake", sub: "One-time token verified", state: "done" },
+          ...tools.map((t, idx) => ({
+            num: `0${idx + 2}`,
+            title: t.name,
+            sub: t.status.toUpperCase(),
+            state: t.status === "fail" || t.status === "error" ? "err" : "done",
+          })),
+          { num: `0${tools.length + 2}`, title: "Release Dossier", sub: "HTML & PDF Report", state: "done" },
+        ];
+        container.innerHTML = nodes.map((n) =>
+          `<div class="flow-node ${n.state}"><div class="node-idx"><span>${n.num}</span><span>${n.state === "err" ? "ALERT" : "DONE"}</span></div><div class="node-title">${n.title}</div><div class="node-sub">${n.sub}</div></div>`
+        ).join("");
         return;
       }
-      const zeroCrit = completed.filter((j) => (j.summary?.critical_count ?? 0) === 0).length;
-      const totalCrit = completed.reduce((acc, j) => acc + (j.summary?.critical_count ?? 0), 0);
-      document.getElementById("posture-pass").textContent = `${Math.round((zeroCrit / completed.length) * 100)}%`;
-      document.getElementById("posture-crit").textContent = String(totalCrit);
+
+      const curIdx = STAGE_ORDER.indexOf(job.stage || job.status);
+      container.innerHTML = CODE_NODES.map((n) => {
+        const nodeIdx = STAGE_ORDER.indexOf(n.key);
+        let state = "";
+        let tag = "WAIT";
+        if (job.status === "failed" && nodeIdx === curIdx) { state = "err"; tag = "FAIL"; }
+        else if (job.status === "completed" || curIdx > nodeIdx) { state = "done"; tag = "DONE"; }
+        else if (curIdx === nodeIdx) { state = "active"; tag = "RUN"; }
+        return `<div class="flow-node ${state}"><div class="node-idx"><span>${n.num}</span><span>${tag}</span></div><div class="node-title">${n.title}</div><div class="node-sub">${n.sub}</div></div>`;
+      }).join("");
     }
 
     function renderActive(job) {
-      document.getElementById("active-empty").style.display = "none";
-      document.getElementById("active-panel").style.display = "block";
+      document.getElementById("active-panel").style.display = "grid";
       document.getElementById("active-repo").textContent = job.client_name ? `${job.client_name} — ${job.repo_url}` : job.repo_url;
+      renderFlowNodes(job);
 
       const isInfra = (job.repo_url || "").startsWith("infra://");
-      const st = document.getElementById("active-status");
-      st.style.display = "inline-block";
-      st.textContent = job.status;
-      st.className = `badge ${job.status}`;
-
-      const stageList = document.getElementById("stage-list");
-      if (isInfra) {
-        stageList.innerHTML = `<span class="stage done">CIS OS &amp; SSH</span><span class="stage done">Docker Runtime</span><span class="stage done">K8s Policy</span>`;
-      } else {
-        const curIdx = STAGES.indexOf(job.stage || job.status);
-        stageList.innerHTML = STAGES.map((s, idx) => {
-          let cls = "stage";
-          if (job.status === "completed" || idx < curIdx) cls += " done";
-          else if (idx === curIdx) cls += " active";
-          return `<span class="${cls}">${s}</span>`;
-        }).join("");
-      }
-
-      const stagePct = { queued: 5, cloning: 15, scanning: 35, summarizing: 82, rendering: 92, completed: 100 };
+      const stagePct = { queued: 5, cloning: 15, scanning: 40, summarizing: 82, rendering: 92, completed: 100 };
       let pct = stagePct[job.stage || job.status] ?? 10;
       if (job.status === "running" && job.stage === "scanning" && job.created_at) {
         const elapsed = Math.max(0, (Date.now() - Date.parse(job.created_at)) / 1000);
-        pct = Math.min(76, Math.round(35 + (elapsed / 90) * 40));
+        pct = Math.min(76, Math.round(40 + (elapsed / 90) * 35));
       }
       if (job.status === "completed") pct = 100;
+
       const bar = document.getElementById("progress-bar");
       bar.style.width = `${pct}%`;
       bar.className = "prog-fill" + (job.status === "completed" ? " done" : job.status === "failed" ? " err" : "");
-      document.getElementById("prog-pct").textContent = `${pct}%`;
+      const pctEl = document.getElementById("prog-pct");
+      pctEl.style.display = "inline";
+      pctEl.textContent = `${pct}%`;
+
       const elapsedSec = job.created_at ? Math.max(0, Math.round((Date.now() - Date.parse(job.created_at)) / 1000)) : 0;
       document.getElementById("prog-label").textContent =
-        job.status === "completed" ? (isInfra ? "Infrastructure audit completed" : "Audit completed") :
+        job.status === "completed" ? (isInfra ? "Infrastructure audit completed" : "Code & security audit completed") :
         job.status === "failed" ? "Audit failed" :
-        `Stage: ${job.stage || job.status} (${elapsedSec}s elapsed)`;
+        `Running stage: ${job.stage || job.status} (${elapsedSec}s elapsed)`;
 
       const sum = job.summary || {};
       const c = sum.critical_count ?? 0;
       const h = sum.high_count ?? 0;
       const m = sum.medium_count ?? 0;
-      const tot = c + h + m || 1;
-      document.getElementById("sev-c").style.width = `${(c / tot) * 100}%`;
-      document.getElementById("sev-h").style.width = `${(h / tot) * 100}%`;
-      document.getElementById("sev-m").style.width = `${(m / tot) * 100}%`;
-
       document.getElementById("kpi-crit").textContent = c;
       document.getElementById("kpi-high").textContent = h;
       document.getElementById("kpi-med").textContent = m;
-      document.getElementById("active-summary").textContent = sum.executive_summary || (job.status === "running" ? "Running Gitleaks, TruffleHog, Semgrep, Trivy, BaaS Probe, Container Scan & SonarQube..." : "");
+
+      const stamp = document.getElementById("verdict-stamp");
+      if (job.status === "completed") {
+        if (c > 0 || h > 0) {
+          stamp.className = "verdict-stamp block";
+          stamp.textContent = `BLOCKED — ${c} CRITICAL / ${h} HIGH`;
+        } else {
+          stamp.className = "verdict-stamp pass";
+          stamp.textContent = "READY TO SHIP — 0 CRITICAL/HIGH";
+        }
+      } else if (job.status === "failed") {
+        stamp.className = "verdict-stamp block";
+        stamp.textContent = "FAILED";
+      } else {
+        stamp.className = "verdict-stamp run";
+        stamp.textContent = `IN PROGRESS · ${(job.stage || job.status).toUpperCase()}`;
+      }
+
+      document.getElementById("active-summary").textContent =
+        sum.executive_summary || (job.status === "running" ? "Executing Gitleaks, TruffleHog, Semgrep, Trivy, BaaS Probe, Container & SonarQube..." : "");
 
       const errBox = document.getElementById("active-error");
       if (job.error) {
@@ -947,13 +912,13 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
         const tdCounts = document.createElement("td");
         const cCrit = document.createElement("span");
         cCrit.className = "sev-pill c";
-        cCrit.textContent = `C: ${s.critical_count ?? "-"}`;
+        cCrit.textContent = `C:${s.critical_count ?? "-"}`;
         const cHigh = document.createElement("span");
         cHigh.className = "sev-pill h";
-        cHigh.textContent = `H: ${s.high_count ?? "-"}`;
+        cHigh.textContent = `H:${s.high_count ?? "-"}`;
         const cMed = document.createElement("span");
         cMed.className = "sev-pill m";
-        cMed.textContent = `M: ${s.medium_count ?? "-"}`;
+        cMed.textContent = `M:${s.medium_count ?? "-"}`;
         tdCounts.append(cCrit, cHigh, cMed);
 
         const tdTime = document.createElement("td");
@@ -965,7 +930,7 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
           const aHtml = document.createElement("a");
           aHtml.href = `/api/v1/scans/${encodeURIComponent(j.scan_id)}/report.html`;
           aHtml.target = "_blank";
-          aHtml.style.cssText = "color:var(--brand);font-weight:600;text-decoration:none;margin-right:10px;";
+          aHtml.style.cssText = "color:var(--accent);font-weight:600;text-decoration:none;margin-right:10px;";
           aHtml.textContent = "HTML";
           const aPdf = document.createElement("a");
           aPdf.href = `/api/v1/scans/${encodeURIComponent(j.scan_id)}/report.pdf`;
@@ -1003,7 +968,6 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
       try {
         const res = await fetch("/api/v1/scans?limit=15");
         cachedJobs = await res.json();
-        updatePosture(cachedJobs);
         renderHistoryTable();
         if (!pollTimer) {
           const active = cachedJobs.find((j) => j.status === "running" || j.status === "queued");
@@ -1044,7 +1008,7 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
         errBox.style.display = "block";
       } finally {
         btn.disabled = false;
-        btn.textContent = "Scan & Generate Report";
+        btn.textContent = "Run Audit Flow \u2192";
       }
     }
 
@@ -1127,7 +1091,7 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
         errBox.style.display = "block";
       } finally {
         btn.disabled = false;
-        btn.textContent = "Generate 1-Time Audit Command";
+        btn.textContent = "Generate 1-Time Host Command \u2192";
       }
     }
 
