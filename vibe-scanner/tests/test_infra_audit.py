@@ -18,13 +18,34 @@ def test_evaluate_infra_evidence_detects_os_docker_and_k8s_issues() -> None:
         k8s_netpol_count=0,
         k8s_root_containers=["vibe-prod/web-1:web"],
         k8s_unlimited_containers=["vibe-prod/web-1:web"],
+        k8s_cluster_admin_bindings=["dev-admin"],
+        k8s_insecure_ingresses=["vibe-prod/web-ing"],
     )
     findings, statuses, summary = evaluate_infra_evidence(ev)
     assert summary.critical_count == 2  # PermitRootLogin + exposed 5432
-    assert summary.high_count >= 4  # ASLR, PasswordAuth, privileged, k8s netpol, k8s root
+    assert summary.high_count >= 6  # ASLR, PasswordAuth, privileged, k8s netpol, k8s root, k8s rbac, k8s ingress
     assert summary.medium_count >= 2  # fail2ban, k8s limits
-    assert len(findings) >= 8
+    assert len(findings) >= 10
     assert all(s.status == "fail" for s in statuses)
+
+
+def test_evaluate_windows_cis_evidence() -> None:
+    ev = InfraEvidence(
+        os_type="windows",
+        hostname="WIN-PROD-01",
+        win_firewall_profiles={"Domain": True, "Public": False, "Private": True},
+        win_defender_enabled=False,
+        win_smbv1_enabled=True,
+        win_rdp_enabled=True,
+        win_rdp_nla=False,
+        k8s_present=False,
+    )
+    findings, statuses, summary = evaluate_infra_evidence(ev)
+    assert summary.critical_count == 2  # Defender off + SMBv1 on
+    assert summary.high_count == 2  # Public firewall off + RDP without NLA
+    assert statuses[0].name == "CIS Windows Host Hardening"
+    assert statuses[0].status == "fail"
+    assert len(findings) == 4
 
 
 def test_infra_audit_token_and_intake_lifecycle(tmp_path: Path) -> None:
@@ -47,11 +68,16 @@ def test_infra_audit_token_and_intake_lifecycle(tmp_path: Path) -> None:
         data = tok_resp.json()
         token = data["token"]
         assert "/scripts/infra-audit.sh" in data["command"]
+        assert "/scripts/infra-audit.ps1" in data["windows_command"]
 
-        # Collector script is public
+        # Collector scripts are public
         script_resp = client.get("/scripts/infra-audit.sh")
         assert script_resp.status_code == 200
         assert "/api/v1/infra-audits" in script_resp.text
+
+        ps1_resp = client.get("/scripts/infra-audit.ps1")
+        assert ps1_resp.status_code == 200
+        assert "Invoke-RestMethod" in ps1_resp.text
 
         # Submit raw evidence using the one-time token (no basic auth needed)
         payload = {

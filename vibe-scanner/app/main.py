@@ -16,7 +16,12 @@ from app.auth import OTPManager, load_or_create_secret, send_telegram_otp, sign_
 from app.cleanup import periodic_cleanup_loop
 from app.config import Settings, get_settings
 from app.git_utils import UnsafeRepoURLError, validate_repo_url
-from app.infra_audit import InfraAuditIntake, build_infra_audit_script, evaluate_infra_evidence
+from app.infra_audit import (
+    InfraAuditIntake,
+    build_infra_audit_script,
+    build_windows_audit_script,
+    evaluate_infra_evidence,
+)
 from app.models import ScanJob, ScanRequest, ScanStatus
 from app.orchestrator import run_scan_job
 from app.report import render_report_html, render_report_pdf
@@ -98,6 +103,7 @@ def create_app(
             "/api/v1/auth/verify-otp",
             "/api/v1/auth/logout",
             "/scripts/infra-audit.sh",
+            "/scripts/infra-audit.ps1",
             "/api/v1/infra-audits",
         }
         if request.url.path in public_paths:
@@ -280,12 +286,18 @@ def create_app(
         store.create_infra_token(token, client_name=client_name, ttl_seconds=1800)
         base_url = _public_base_url(request)
         cmd = f"curl -sSL {base_url}/scripts/infra-audit.sh | bash -s -- --token {token}"
-        return {"token": token, "expires_in": 1800, "command": cmd}
+        win_cmd = f"$env:VIBE_AUDIT_TOKEN='{token}'; irm {base_url}/scripts/infra-audit.ps1 | iex"
+        return {"token": token, "expires_in": 1800, "command": cmd, "windows_command": win_cmd}
 
     @application.get("/scripts/infra-audit.sh")
     def get_infra_audit_script(request: Request) -> PlainTextResponse:
         script = build_infra_audit_script(_public_base_url(request))
         return PlainTextResponse(content=script, media_type="text/x-shellscript")
+
+    @application.get("/scripts/infra-audit.ps1")
+    def get_windows_audit_script(request: Request) -> PlainTextResponse:
+        script = build_windows_audit_script(_public_base_url(request))
+        return PlainTextResponse(content=script, media_type="text/plain")
 
     @application.post("/api/v1/infra-audits", status_code=201)
     def submit_infra_audit(payload: InfraAuditIntake) -> dict:

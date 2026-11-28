@@ -5,38 +5,46 @@ from app.models import AuditSummary, Finding, Severity, ToolStatus
 
 
 class InfraEvidence(BaseModel):
-    """Raw read-only evidence collected from a target Linux VPS or K8s cluster."""
+    """Raw read-only evidence collected from a target Linux/Windows host or K8s cluster."""
 
+    os_type: str = "linux"  # "linux" | "windows"
     hostname: str = "unknown-host"
     os_release: str = ""
+    # Linux CIS fields
     aslr: str = ""
     tcp_syncookies: str = ""
     sshd_config: str = ""
     fail2ban_active: str = ""
     ufw_status: str = ""
+    # Windows CIS fields
+    win_firewall_profiles: dict[str, bool] = Field(default_factory=dict)
+    win_defender_enabled: bool | None = None
+    win_smbv1_enabled: bool | None = None
+    win_rdp_enabled: bool | None = None
+    win_rdp_nla: bool | None = None
+    # Docker fields
     docker_ps: list[str] = Field(default_factory=list)
     docker_privileged: list[str] = Field(default_factory=list)
+    # Kubernetes fields
     k8s_present: bool = False
     k8s_netpol_count: int = 0
     k8s_root_containers: list[str] = Field(default_factory=list)
     k8s_unlimited_containers: list[str] = Field(default_factory=list)
+    k8s_cluster_admin_bindings: list[str] = Field(default_factory=list)
+    k8s_insecure_ingresses: list[str] = Field(default_factory=list)
 
 
 class InfraAuditIntake(BaseModel):
-    """Payload submitted by infra-audit.sh using a one-time token."""
+    """Payload submitted by infra-audit.sh or infra-audit.ps1 using a one-time token."""
 
     token: str
     evidence: InfraEvidence
 
 
-def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[ToolStatus], AuditSummary]:
-    """Evaluate raw OS, Docker, and K8s evidence server-side against CIS/production rules."""
-    findings: list[Finding] = []
-
-    # 1. CIS OS & Kernel
-    os_findings: list[Finding] = []
+def _eval_linux_os(ev: InfraEvidence) -> list[Finding]:
+    out: list[Finding] = []
     if ev.aslr.strip() != "2":
-        os_findings.append(
+        out.append(
             Finding(
                 layer="infra",
                 severity=Severity.HIGH,
@@ -47,7 +55,7 @@ def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[Tool
             )
         )
     if ev.tcp_syncookies.strip() != "1":
-        os_findings.append(
+        out.append(
             Finding(
                 layer="infra",
                 severity=Severity.MEDIUM,
@@ -59,7 +67,7 @@ def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[Tool
         )
     sshd_low = ev.sshd_config.lower()
     if "permitrootlogin no" not in sshd_low:
-        os_findings.append(
+        out.append(
             Finding(
                 layer="infra",
                 severity=Severity.CRITICAL,
@@ -70,7 +78,7 @@ def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[Tool
             )
         )
     if "passwordauthentication no" not in sshd_low:
-        os_findings.append(
+        out.append(
             Finding(
                 layer="infra",
                 severity=Severity.HIGH,
@@ -81,7 +89,7 @@ def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[Tool
             )
         )
     if ev.fail2ban_active.strip().lower() != "active":
-        os_findings.append(
+        out.append(
             Finding(
                 layer="infra",
                 severity=Severity.MEDIUM,
@@ -91,9 +99,64 @@ def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[Tool
                 remediation="Install and enable fail2ban (apt install -y fail2ban && systemctl enable --now fail2ban).",
             )
         )
-    findings.extend(os_findings)
+    return out
 
-    # 2. Docker Runtime Hardening
+
+def _eval_windows_os(ev: InfraEvidence) -> list[Finding]:
+    out: list[Finding] = []
+    disabled_fw = [k for k, enabled in ev.win_firewall_profiles.items() if not enabled]
+    if disabled_fw:
+        out.append(
+            Finding(
+                layer="infra",
+                severity=Severity.HIGH,
+                title=f"CIS Windows: Windows Firewall disabled on profile(s): {', '.join(disabled_fw)}",
+                file_path="NetFirewallProfile",
+                evidence=", ".join(f"{k}=False" for k in disabled_fw),
+                remediation="Enable all firewall profiles: Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True.",
+            )
+        )
+    if ev.win_defender_enabled is False:
+        out.append(
+            Finding(
+                layer="infra",
+                severity=Severity.CRITICAL,
+                title="CIS Windows: Microsoft Defender Real-Time Protection is disabled",
+                file_path="MpComputerStatus",
+                evidence="RealTimeProtectionEnabled=False",
+                remediation="Enable real-time protection: Set-MpPreference -DisableRealtimeMonitoring $false.",
+            )
+        )
+    if ev.win_smbv1_enabled is True:
+        out.append(
+            Finding(
+                layer="infra",
+                severity=Severity.CRITICAL,
+                title="CIS Windows: Legacy SMBv1 protocol is enabled",
+                file_path="SmbServerConfiguration",
+                evidence="EnableSMB1Protocol=True",
+                remediation="Disable SMBv1: Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force.",
+            )
+        )
+    if ev.win_rdp_enabled is True and ev.win_rdp_nla is False:
+        out.append(
+            Finding(
+                layer="infra",
+                severity=Severity.HIGH,
+                title="CIS Windows: RDP is enabled without Network Level Authentication (NLA)",
+                file_path="HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp",
+                evidence="fDenyTSConnections=0, UserAuthentication=0",
+                remediation="Enable NLA on RDP or restrict RDP behind VPN / Bastion.",
+            )
+        )
+    return out
+
+
+def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[ToolStatus], AuditSummary]:
+    """Evaluate raw OS, Docker, and K8s evidence server-side against CIS/production rules."""
+    is_windows = ev.os_type.strip().lower() == "windows"
+    os_findings = _eval_windows_os(ev) if is_windows else _eval_linux_os(ev)
+
     docker_findings: list[Finding] = []
     for line in ev.docker_ps:
         if any(port in line for port in ("0.0.0.0:5432", ":::5432", "0.0.0.0:6379", ":::6379", "0.0.0.0:2375", ":::2375")):
@@ -118,9 +181,7 @@ def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[Tool
                 remediation="Remove privileged: true and use cap_drop: ALL with no-new-privileges:true.",
             )
         )
-    findings.extend(docker_findings)
 
-    # 3. Kubernetes Cluster Policy
     k8s_findings: list[Finding] = []
     if ev.k8s_present:
         if ev.k8s_netpol_count == 0:
@@ -156,14 +217,40 @@ def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[Tool
                     remediation="Define resources.requests and resources.limits on every production container.",
                 )
             )
-        findings.extend(k8s_findings)
+        if ev.k8s_cluster_admin_bindings:
+            k8s_findings.append(
+                Finding(
+                    layer="infra",
+                    severity=Severity.HIGH,
+                    title=f"K8s RBAC: {len(ev.k8s_cluster_admin_bindings)} non-system cluster-admin binding(s) found",
+                    file_path="k8s:ClusterRoleBinding",
+                    evidence=", ".join(ev.k8s_cluster_admin_bindings[:10]),
+                    remediation="Replace cluster-admin bindings with namespace-scoped least-privilege Roles.",
+                )
+            )
+        if ev.k8s_insecure_ingresses:
+            k8s_findings.append(
+                Finding(
+                    layer="infra",
+                    severity=Severity.HIGH,
+                    title=f"K8s Ingress: {len(ev.k8s_insecure_ingresses)} Ingress(es) missing TLS configuration",
+                    file_path="k8s:Ingress",
+                    evidence=", ".join(ev.k8s_insecure_ingresses[:10]),
+                    remediation="Configure spec.tls with cert-manager or valid TLS secrets on every public Ingress.",
+                )
+            )
 
+    findings = [*os_findings, *docker_findings, *k8s_findings]
     tool_statuses = [
         ToolStatus(
-            name="CIS OS & SSH Hardening",
+            name="CIS Windows Host Hardening" if is_windows else "CIS OS & SSH Hardening",
             status="fail" if any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in os_findings) else "pass",
             findings_count=len(os_findings),
-            detail="Server-verified from raw sysctl, sshd -T & systemd output",
+            detail=(
+                "Server-verified from Firewall, Defender, SMBv1 & RDP/NLA state"
+                if is_windows
+                else "Server-verified from raw sysctl, sshd -T & systemd output"
+            ),
         ),
         ToolStatus(
             name="Docker Runtime Hardening",
@@ -179,7 +266,11 @@ def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[Tool
                 else ("fail" if any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in k8s_findings) else "pass")
             ),
             findings_count=len(k8s_findings),
-            detail="kubectl not configured on host" if not ev.k8s_present else "Checked NetworkPolicy, runAsNonRoot & limits",
+            detail=(
+                "kubectl not configured on host"
+                if not ev.k8s_present
+                else "Checked NetworkPolicy, runAsNonRoot, limits, RBAC & Ingress TLS"
+            ),
         ),
     ]
 
@@ -191,7 +282,7 @@ def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[Tool
         high_count=high,
         medium_count=med,
         executive_summary=(
-            f"Server-side CIS & infrastructure evaluation for {ev.hostname} completed: "
+            f"Server-side CIS & infrastructure evaluation for {ev.hostname} ({ev.os_type}) completed: "
             f"{crit} critical, {high} high, and {med} medium issue(s) identified from raw host evidence."
         ),
         business_risks=[f.title for f in findings[:5]] or ["No critical or high infrastructure misconfigurations detected."],
@@ -201,7 +292,7 @@ def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[Tool
 
 
 def build_infra_audit_script(api_base_url: str) -> str:
-    """Render the read-only bash collector script that posts raw evidence to Vibe-Scanner."""
+    """Render the read-only Linux bash collector script that posts raw evidence to Vibe-Scanner."""
     return f"""#!/usr/bin/env bash
 set -euo pipefail
 
@@ -240,37 +331,53 @@ K8S_PRESENT="false"
 K8S_NETPOL=0
 K8S_ROOT="[]"
 K8S_UNLIM="[]"
+K8S_ADMIN="[]"
+K8S_ING="[]"
 if command -v kubectl >/dev/null 2>&1 && kubectl cluster-info >/dev/null 2>&1; then
   K8S_PRESENT="true"
   K8S_NETPOL="$(kubectl get networkpolicy -A --no-headers 2>/dev/null | wc -l | tr -d ' ')"
-  K8S_JSON_OUT="$(kubectl get pods -A -o json 2>/dev/null | python3 -c '
+  K8S_JSON_OUT="$(kubectl get pods,clusterrolebindings,ingress -A -o json 2>/dev/null | python3 -c '
 import sys, json
 data = json.load(sys.stdin)
-roots, unlim = [], []
-for p in data.get("items", []):
-    ns = p["metadata"].get("namespace", "")
-    if ns in ("kube-system", "kube-public", "kube-node-lease"):
-        continue
-    name = f"{{ns}}/{{p[\\"metadata\\"].get(\\"name\\", \\"\\")}}"
-    psc = p["spec"].get("securityContext") or {{}}
-    for c in p["spec"].get("containers", []):
-        csc = c.get("securityContext") or {{}}
-        if not (csc.get("runAsNonRoot") or psc.get("runAsNonRoot")):
-            roots.append(f"{{name}}:{{c.get(\\"name\\")}}")
-        lim = (c.get("resources") or {{}}).get("limits") or {{}}
-        if not lim.get("cpu") or not lim.get("memory"):
-            unlim.append(f"{{name}}:{{c.get(\\"name\\")}}")
-print(json.dumps({{"roots": roots[:30], "unlim": unlim[:30]}}))
-' 2>/dev/null || echo '{{"roots":[],"unlim":[]}}')"
+roots, unlim, admins, ings = [], [], [], []
+for item in data.get("items", []):
+    kind = item.get("kind", "")
+    meta = item.get("metadata") or {{}}
+    ns = meta.get("namespace", "")
+    name = meta.get("name", "")
+    if kind == "Pod":
+        if ns in ("kube-system", "kube-public", "kube-node-lease"):
+            continue
+        psc = item["spec"].get("securityContext") or {{}}
+        for c in item["spec"].get("containers", []):
+            csc = c.get("securityContext") or {{}}
+            if not (csc.get("runAsNonRoot") or psc.get("runAsNonRoot")):
+                roots.append(f"{{ns}}/{{name}}:{{c.get(\\"name\\")}}")
+            lim = (c.get("resources") or {{}}).get("limits") or {{}}
+            if not lim.get("cpu") or not lim.get("memory"):
+                unlim.append(f"{{ns}}/{{name}}:{{c.get(\\"name\\")}}")
+    elif kind == "ClusterRoleBinding":
+        if name.startswith("system:") or name == "cluster-admin":
+            continue
+        if (item.get("roleRef") or {{}}).get("name") == "cluster-admin":
+            admins.append(name)
+    elif kind == "Ingress":
+        if not (item.get("spec") or {{}}).get("tls"):
+            ings.append(f"{{ns}}/{{name}}")
+print(json.dumps({{"roots": roots[:30], "unlim": unlim[:30], "admins": admins[:20], "ings": ings[:20]}}))
+' 2>/dev/null || echo '{{"roots":[],"unlim":[],"admins":[],"ings":[]}}')"
   K8S_ROOT="$(python3 -c 'import sys,json; print(json.dumps(json.loads(sys.argv[1])["roots"]))' "$K8S_JSON_OUT")"
   K8S_UNLIM="$(python3 -c 'import sys,json; print(json.dumps(json.loads(sys.argv[1])["unlim"]))' "$K8S_JSON_OUT")"
+  K8S_ADMIN="$(python3 -c 'import sys,json; print(json.dumps(json.loads(sys.argv[1])["admins"]))' "$K8S_JSON_OUT")"
+  K8S_ING="$(python3 -c 'import sys,json; print(json.dumps(json.loads(sys.argv[1])["ings"]))' "$K8S_JSON_OUT")"
 fi
 
-PAYLOAD="$(python3 - "$TOKEN" "$HOSTNAME_VAL" "$OS_REL" "$ASLR_VAL" "$SYN_VAL" "$SSHD_VAL" "$F2B_VAL" "$UFW_VAL" "$DOCKER_PS_JSON" "$DOCKER_PRIV_JSON" "$K8S_PRESENT" "$K8S_NETPOL" "$K8S_ROOT" "$K8S_UNLIM" << 'PYEOF'
+PAYLOAD="$(python3 - "$TOKEN" "$HOSTNAME_VAL" "$OS_REL" "$ASLR_VAL" "$SYN_VAL" "$SSHD_VAL" "$F2B_VAL" "$UFW_VAL" "$DOCKER_PS_JSON" "$DOCKER_PRIV_JSON" "$K8S_PRESENT" "$K8S_NETPOL" "$K8S_ROOT" "$K8S_UNLIM" "$K8S_ADMIN" "$K8S_ING" << 'PYEOF'
 import json, sys
 print(json.dumps({{
     "token": sys.argv[1],
     "evidence": {{
+        "os_type": "linux",
         "hostname": sys.argv[2],
         "os_release": sys.argv[3],
         "aslr": sys.argv[4],
@@ -284,6 +391,8 @@ print(json.dumps({{
         "k8s_netpol_count": int(sys.argv[12] or 0),
         "k8s_root_containers": json.loads(sys.argv[13]),
         "k8s_unlimited_containers": json.loads(sys.argv[14]),
+        "k8s_cluster_admin_bindings": json.loads(sys.argv[15]),
+        "k8s_insecure_ingresses": json.loads(sys.argv[16]),
     }},
 }}))
 PYEOF
@@ -292,4 +401,75 @@ PYEOF
 echo "[Vibe-Audit] Submitting raw host evidence to $API_URL..."
 RESP="$(curl -fsSL -X POST -H "Content-Type: application/json" -d "$PAYLOAD" "$API_URL/api/v1/infra-audits")"
 echo "[Vibe-Audit] Done: $RESP"
+"""
+
+
+def build_windows_audit_script(api_base_url: str) -> str:
+    """Render the read-only Windows PowerShell collector script for Windows hosts & Docker/K8s."""
+    base = api_base_url.rstrip("/")
+    return f"""$ErrorActionPreference = "Stop"
+$Token = $env:VIBE_AUDIT_TOKEN
+$ApiUrl = if ($env:VIBE_API_URL) {{ $env:VIBE_API_URL.TrimEnd("/") }} else {{ "{base}" }}
+
+if ([string]::IsNullOrWhiteSpace($Token)) {{
+  Write-Error "Missing `$env:VIBE_AUDIT_TOKEN. Set it before running: `$env:VIBE_AUDIT_TOKEN='<TOKEN>'; irm $ApiUrl/scripts/infra-audit.ps1 | iex"
+  exit 1
+}}
+
+$Hostname = $env:COMPUTERNAME
+$OsCaption = try {{ (Get-CimInstance Win32_OperatingSystem).Caption }} catch {{ "Windows" }}
+
+$FwProfiles = @{{}}
+try {{
+  Get-NetFirewallProfile | ForEach-Object {{ $FwProfiles[$_.Name] = [bool]$_.Enabled }}
+}} catch {{}}
+
+$DefenderEnabled = $null
+try {{ $DefenderEnabled = [bool](Get-MpComputerStatus).RealTimeProtectionEnabled }} catch {{}}
+
+$Smbv1Enabled = $null
+try {{ $Smbv1Enabled = [bool](Get-SmbServerConfiguration).EnableSMB1Protocol }} catch {{}}
+
+$RdpEnabled = $null
+$RdpNla = $null
+try {{
+  $ts = Get-ItemProperty "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server" -ErrorAction Stop
+  $RdpEnabled = ($ts.fDenyTSConnections -eq 0)
+  $nla = Get-ItemProperty "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp" -ErrorAction Stop
+  $RdpNla = ($nla.UserAuthentication -eq 1)
+}} catch {{}}
+
+$DockerPs = @()
+$DockerPriv = @()
+if (Get-Command docker -ErrorAction SilentlyContinue) {{
+  try {{
+    $DockerPs = @(docker ps --format "{{{{.Names}}}}|{{{{.Image}}}}|{{{{.Ports}}}}" 2>$null | Where-Object {{ $_ -ne "" }})
+    $ids = @(docker ps -q 2>$null | Where-Object {{ $_ -ne "" }})
+    foreach ($id in $ids) {{
+      $info = docker inspect --format "{{{{.Name}}}} {{{{.HostConfig.Privileged}}}}" $id 2>$null
+      if ($info -match "^/?(\\S+)\\s+true$") {{ $DockerPriv += $Matches[1] }}
+    }}
+  }} catch {{}}
+}}
+
+$Payload = @{{
+  token = $Token
+  evidence = @{{
+    os_type = "windows"
+    hostname = $Hostname
+    os_release = $OsCaption
+    win_firewall_profiles = $FwProfiles
+    win_defender_enabled = $DefenderEnabled
+    win_smbv1_enabled = $Smbv1Enabled
+    win_rdp_enabled = $RdpEnabled
+    win_rdp_nla = $RdpNla
+    docker_ps = $DockerPs
+    docker_privileged = $DockerPriv
+    k8s_present = $false
+  }}
+}} | ConvertTo-Json -Depth 6
+
+Write-Host "[Vibe-Audit] Submitting Windows host evidence to $ApiUrl..."
+$Resp = Invoke-RestMethod -Uri "$ApiUrl/api/v1/infra-audits" -Method Post -ContentType "application/json" -Body $Payload
+Write-Host "[Vibe-Audit] Done: $($Resp | ConvertTo-Json -Compress)"
 """

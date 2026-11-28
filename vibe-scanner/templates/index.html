@@ -533,10 +533,15 @@
             <button id="infra-btn" class="btn-primary" type="button" onclick="generateInfraToken()">Generate 1-Time Audit Command</button>
             <div id="infra-error" class="error-box" style="display:none;"></div>
             <div id="infra-cmd-wrap" style="display:none;margin-top:14px;">
-              <label>Run on target Linux VPS / K8s jumpbox:</label>
-              <div style="display:flex;gap:8px;align-items:center;">
+              <label>Linux VPS / K8s Jumpbox (Bash):</label>
+              <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">
                 <div id="infra-cmd-box" class="bp-cmd" style="flex:1;margin:0;"></div>
                 <button type="button" class="btn-ghost" onclick="copyCmd(this, document.getElementById('infra-cmd-box').textContent)">Copy</button>
+              </div>
+              <label>Windows Server / Host (PowerShell):</label>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <div id="infra-win-box" class="bp-cmd" style="flex:1;margin:0;"></div>
+                <button type="button" class="btn-ghost" onclick="copyCmd(this, document.getElementById('infra-win-box').textContent)">Copy</button>
               </div>
             </div>
           </div>
@@ -1097,6 +1102,7 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Failed to generate token");
         document.getElementById("infra-cmd-box").textContent = data.command;
+        document.getElementById("infra-win-box").textContent = data.windows_command || "";
         document.getElementById("infra-cmd-wrap").style.display = "block";
 
         if (infraWaitTimer) clearInterval(infraWaitTimer);
