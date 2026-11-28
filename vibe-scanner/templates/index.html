@@ -355,6 +355,25 @@ ci-guardrails/github/vibe-guardrail-fastapi.yml
 ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
         </div>
       </div>
+
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
+          <div>
+            <strong style="font-size:13px;">Remote Infra / K8s Audit Intake (One-Time Token)</strong>
+            <div class="muted">Generate a 30-min single-use command for your client to run on their Linux VPS or K8s jumpbox. Raw host evidence is evaluated server-side and saved to Recent Audits.</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input id="infra_client_name" type="text" placeholder="Client name (optional)" style="width:190px;margin:0;padding:7px 10px;font-size:12px;" />
+            <button type="button" onclick="generateInfraToken()" style="width:auto;padding:8px 14px;font-size:12px;">Generate Audit Command</button>
+          </div>
+        </div>
+        <div id="infra-cmd-wrap" style="display:none;margin-top:8px;">
+          <div style="display:flex;gap:8px;align-items:center;">
+            <div id="infra-cmd-box" class="bp-cmd" style="flex:1;margin:0;"></div>
+            <button type="button" class="copy-btn" style="padding:8px 12px;font-size:12px;" onclick="copyCmd(this, document.getElementById('infra-cmd-box').textContent)">Copy</button>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section class="card">
@@ -632,6 +651,21 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
         const orig = btn.textContent;
         btn.textContent = "Copied";
         setTimeout(() => { btn.textContent = orig; }, 1500);
+      } catch (_) {}
+    }
+
+    async function generateInfraToken() {
+      const clientName = document.getElementById("infra_client_name").value.trim();
+      try {
+        const res = await fetch("/api/v1/infra-audits/tokens", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ client_name: clientName || null }),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        document.getElementById("infra-cmd-box").textContent = data.command;
+        document.getElementById("infra-cmd-wrap").style.display = "block";
       } catch (_) {}
     }
 

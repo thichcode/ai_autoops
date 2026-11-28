@@ -1,4 +1,5 @@
 import sqlite3
+import time
 from pathlib import Path
 from app.models import ScanJob, ScanStatus
 
@@ -21,6 +22,16 @@ class ScanStore:
                 CREATE TABLE IF NOT EXISTS scans (
                     scan_id TEXT PRIMARY KEY,
                     payload TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS infra_tokens (
+                    token TEXT PRIMARY KEY,
+                    client_name TEXT,
+                    expires_at REAL NOT NULL,
+                    used INTEGER NOT NULL DEFAULT 0
                 )
                 """
             )
@@ -84,3 +95,32 @@ class ScanStore:
                 self.update_job(job)
                 count += 1
         return count
+
+    def create_infra_token(self, token: str, client_name: str | None, ttl_seconds: int = 1800) -> None:
+        """Persist a single-use infra audit intake token."""
+        expires_at = time.time() + ttl_seconds
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO infra_tokens (token, client_name, expires_at, used) VALUES (?, ?, ?, 0)",
+                (token, client_name, expires_at),
+            )
+            conn.commit()
+
+    def consume_infra_token(self, token: str) -> tuple[bool, str | None]:
+        """Atomically consume a valid, unexpired single-use infra audit token."""
+        now = time.time()
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT client_name, expires_at, used FROM infra_tokens WHERE token = ?",
+                (token,),
+            ).fetchone()
+            if row is None or int(row[2]) != 0 or float(row[1]) < now:
+                return False, None
+            cur = conn.execute(
+                "UPDATE infra_tokens SET used = 1 WHERE token = ? AND used = 0",
+                (token,),
+            )
+            conn.commit()
+            if cur.rowcount != 1:
+                return False, None
+            return True, row[0]

@@ -9,16 +9,22 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 import httpx
 from fastapi import Body, BackgroundTasks, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from pydantic import BaseModel
 from app.auth import OTPManager, load_or_create_secret, send_telegram_otp, sign_session, verify_session
 from app.cleanup import periodic_cleanup_loop
 from app.config import Settings, get_settings
 from app.git_utils import UnsafeRepoURLError, validate_repo_url
+from app.infra_audit import InfraAuditIntake, build_infra_audit_script, evaluate_infra_evidence
 from app.models import ScanJob, ScanRequest, ScanStatus
 from app.orchestrator import run_scan_job
+from app.report import render_report_html, render_report_pdf
 from app.store import ScanStore
+
+
+class InfraTokenRequest(BaseModel):
+    client_name: str | None = None
 
 
 class OTPRequestPayload(BaseModel):
@@ -85,7 +91,15 @@ def create_app(
 
     @application.middleware("http")
     async def auth_middleware(request: Request, call_next):
-        public_paths = {"/health", "/login", "/api/v1/auth/request-otp", "/api/v1/auth/verify-otp", "/api/v1/auth/logout"}
+        public_paths = {
+            "/health",
+            "/login",
+            "/api/v1/auth/request-otp",
+            "/api/v1/auth/verify-otp",
+            "/api/v1/auth/logout",
+            "/scripts/infra-audit.sh",
+            "/api/v1/infra-audits",
+        }
         if request.url.path in public_paths:
             return await call_next(request)
 
@@ -251,6 +265,63 @@ def create_app(
         if not report_file.is_file():
             raise HTTPException(status_code=404, detail="PDF report not found")
         return FileResponse(path=report_file, media_type="application/pdf", filename=f"vibe-audit-{clean_id}.pdf")
+
+    def _public_base_url(request: Request) -> str:
+        proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
+        host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").strip()
+        if host:
+            return f"{proto}://{host}"
+        return str(request.base_url).rstrip("/")
+
+    @application.post("/api/v1/infra-audits/tokens")
+    def create_infra_token(request: Request, payload: InfraTokenRequest | None = Body(default=None)) -> dict:
+        token = secrets.token_urlsafe(24)
+        client_name = (payload.client_name or "").strip() or None if payload else None
+        store.create_infra_token(token, client_name=client_name, ttl_seconds=1800)
+        base_url = _public_base_url(request)
+        cmd = f"curl -sSL {base_url}/scripts/infra-audit.sh | bash -s -- --token {token}"
+        return {"token": token, "expires_in": 1800, "command": cmd}
+
+    @application.get("/scripts/infra-audit.sh")
+    def get_infra_audit_script(request: Request) -> PlainTextResponse:
+        script = build_infra_audit_script(_public_base_url(request))
+        return PlainTextResponse(content=script, media_type="text/x-shellscript")
+
+    @application.post("/api/v1/infra-audits", status_code=201)
+    def submit_infra_audit(payload: InfraAuditIntake) -> dict:
+        ok, client_name = store.consume_infra_token(payload.token)
+        if not ok:
+            raise HTTPException(status_code=401, detail="Invalid, expired, or already-used audit token")
+
+        findings, tool_statuses, summary = evaluate_infra_evidence(payload.evidence)
+        scan_id = str(uuid.uuid4())
+        job = ScanJob(
+            scan_id=scan_id,
+            repo_url=f"infra://{payload.evidence.hostname}",
+            client_name=client_name,
+            status=ScanStatus.COMPLETED,
+            stage="completed",
+            findings=findings,
+            tool_statuses=tool_statuses,
+            summary=summary,
+        )
+        report_dir = cfg.DATA_DIR / "reports" / scan_id
+        report_dir.mkdir(parents=True, exist_ok=True)
+        html = render_report_html(job)
+        (report_dir / "report.html").write_text(html, encoding="utf-8")
+        try:
+            render_report_pdf(html, report_dir / "report.pdf")
+        except Exception as exc:  # noqa: BLE001
+            job.warnings.append(f"PDF export unavailable: {exc}")
+
+        store.create_job(job)
+        return {
+            "scan_id": scan_id,
+            "status": job.status.value,
+            "critical": summary.critical_count,
+            "high": summary.high_count,
+            "medium": summary.medium_count,
+        }
 
     return application
 
