@@ -1,0 +1,68 @@
+{
+  "catalog_version": "1.0.0",
+  "rules": {
+    "LINUX-ASLR-001": {
+      "title": "CIS OS: Kernel ASLR is not fully enabled (randomize_va_space != 2)",
+      "severity": "high",
+      "blocking": true,
+      "enabled": true,
+      "remediation": "Set kernel.randomize_va_space = 2 in /etc/sysctl.d/99-cis-network.conf and run sysctl --system."
+    },
+    "LINUX-SYN-001": {
+      "title": "CIS OS: TCP SYN cookies disabled",
+      "severity": "medium",
+      "blocking": false,
+      "enabled": true,
+      "remediation": "Set net.ipv4.tcp_syncookies = 1 in /etc/sysctl.d/99-cis-network.conf."
+    },
+    "LINUX-SSH-001": {
+      "title": "CIS SSH: Root login is not disabled (PermitRootLogin != no)",
+      "severity": "critical",
+      "blocking": true,
+      "enabled": true,
+      "remediation": "Set PermitRootLogin no in /etc/ssh/sshd_config.d/99-cis-hardening.conf and reload sshd."
+    },
+    "LINUX-SSH-002": {
+      "title": "CIS SSH: Password authentication is enabled",
+      "severity": "high",
+      "blocking": true,
+      "enabled": true,
+      "remediation": "Set PasswordAuthentication no and enforce SSH key-only authentication."
+    },
+    "LINUX-F2B-001": {
+      "title": "CIS OS: fail2ban intrusion prevention service is not active",
+      "severity": "medium",
+      "blocking": false,
+      "enabled": true,
+      "remediation": "Install and enable fail2ban (apt install -y fail2ban && systemctl enable --now fail2ban)."
+    },
+    "WIN-FW-001": {
+      "title": "CIS Windows: Windows Firewall disabled on one or more profiles",
+      "severity": "high",
+      "blocking": true,
+      "enabled": true,
+      "remediation": "Enable all firewall profiles: Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True."
+    },
+    "WIN-EDR-001": {
+      "title": "CIS Windows: Microsoft Defender Real-Time Protection is disabled",
+      "severity": "critical",
+      "blocking": true,
+      "enabled": true,
+      "remediation": "Enable real-time protection: Set-MpPreference -DisableRealtimeMonitoring $false."
+    },
+    "WIN-SMB-001": {
+      "title": "CIS Windows: Legacy SMBv1 protocol is enabled",
+      "severity": "critical",
+      "blocking": true,
+      "enabled": true,
+      "remediation": "Disable SMBv1: Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force."
+    },
+    "WIN-RDP-001": {
+      "title": "CIS Windows: RDP is enabled without Network Level Authentication (NLA)",
+      "severity": "high",
+      "blocking": true,
+      "enabled": true,
+      "remediation": "Enable NLA on RDP or restrict RDP behind VPN / Bastion."
+    }
+  }
+}

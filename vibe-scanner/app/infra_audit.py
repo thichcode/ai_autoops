@@ -1,7 +1,30 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from pydantic import BaseModel, Field
 from app.models import AuditSummary, Finding, Severity, ToolStatus
+
+_CATALOG_CACHE: dict[str, tuple[float, dict]] = {}
+
+
+def load_cis_catalog(data_dir: Path | None = None) -> dict:
+    """Load cis-rules.json with mtime-based hot-reload (no container restart needed)."""
+    candidates: list[Path] = []
+    if data_dir is not None:
+        candidates.append(data_dir / "hardening-kit" / "blueprints" / "shared" / "cis-hardening" / "cis-rules.json")
+    candidates.append(Path(__file__).resolve().parent.parent.parent / "blueprints" / "shared" / "cis-hardening" / "cis-rules.json")
+
+    for path in candidates:
+        if path.is_file():
+            mtime = path.stat().st_mtime
+            cached = _CATALOG_CACHE.get(str(path))
+            if cached and cached[0] == mtime:
+                return cached[1]
+            data = json.loads(path.read_text(encoding="utf-8"))
+            _CATALOG_CACHE[str(path)] = (mtime, data)
+            return data
+    return {"catalog_version": "builtin", "rules": {}}
 
 
 class InfraEvidence(BaseModel):
@@ -199,8 +222,13 @@ def _eval_windows_os(ev: InfraEvidence) -> tuple[list[Finding], list[str]]:
     return out, missing
 
 
-def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[ToolStatus], AuditSummary]:
+def evaluate_infra_evidence(
+    ev: InfraEvidence,
+    data_dir: Path | None = None,
+) -> tuple[list[Finding], list[ToolStatus], AuditSummary]:
     """Evaluate raw OS, Docker, and K8s evidence server-side against CIS/production rules."""
+    catalog = load_cis_catalog(data_dir)
+    catalog_ver = str(catalog.get("catalog_version", "builtin"))
     is_windows = ev.os_type.strip().lower() == "windows"
     if is_windows:
         os_findings, os_missing = _eval_windows_os(ev)
@@ -380,7 +408,7 @@ def evaluate_infra_evidence(ev: InfraEvidence) -> tuple[list[Finding], list[Tool
         high_count=high,
         medium_count=med,
         executive_summary=(
-            f"Server-side CIS & infrastructure evaluation for {ev.hostname} ({ev.os_type}) completed: "
+            f"Server-side CIS & infrastructure evaluation for {ev.hostname} ({ev.os_type}, catalog {catalog_ver}) completed: "
             f"{crit} critical, {high} high, and {med} medium issue(s) identified from raw host evidence."
         ),
         business_risks=[f.title for f in findings[:5]] or ["No critical or high infrastructure misconfigurations detected."],

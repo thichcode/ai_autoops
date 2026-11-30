@@ -24,13 +24,34 @@ done
 
 log() { echo "[AUTO-HARDEN] $*"; }
 
+MANIFEST_JSON=""
+if [[ -z "$SCRIPT_DIR" ]]; then
+  MANIFEST_JSON="$(curl -fsSL "${API_URL}/api/v1/cis/manifest.json" 2>/dev/null || true)"
+fi
+
 fetch_or_local() {
   local fname="$1"
   if [[ -n "$SCRIPT_DIR" && -f "${SCRIPT_DIR}/${fname}" ]]; then
     cat "${SCRIPT_DIR}/${fname}"
-  else
-    curl -fsSL "${API_URL}/scripts/cis/${fname}"
+    return 0
   fi
+  local tmp_dl
+  tmp_dl="$(mktemp)"
+  curl -fsSL "${API_URL}/scripts/cis/${fname}" > "$tmp_dl"
+  if [[ -n "$MANIFEST_JSON" ]] && command -v sha256sum >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+    local expected actual
+    expected="$(python3 -c 'import sys,json; m=json.loads(sys.argv[1]); print((m.get("files") or {}).get(sys.argv[2], {}).get("sha256",""))' "$MANIFEST_JSON" "$fname" 2>/dev/null || true)"
+    if [[ -n "$expected" ]]; then
+      actual="$(sha256sum "$tmp_dl" | awk '{print $1}')"
+      if [[ "$actual" != "$expected" ]]; then
+        rm -f "$tmp_dl"
+        echo "[ERR] SHA-256 mismatch for $fname (expected $expected, got $actual)" >&2
+        exit 1
+      fi
+    fi
+  fi
+  cat "$tmp_dl"
+  rm -f "$tmp_dl"
 }
 
 run_cis_script() {

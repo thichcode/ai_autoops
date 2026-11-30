@@ -1,6 +1,7 @@
 import asyncio
 import base64
 from collections import defaultdict, deque
+import hashlib
 import io
 import secrets
 import shutil
@@ -136,6 +137,7 @@ def create_app(
             "/api/v1/auth/logout",
             "/scripts/infra-audit.sh",
             "/scripts/infra-audit.ps1",
+            "/api/v1/cis/manifest.json",
             "/downloads/hardening-kit.tar.gz",
             "/api/v1/infra-audits",
         }
@@ -357,6 +359,7 @@ def create_app(
             "cis-k8s-policy.yaml",
             "cis-postgres.conf",
             "cis-check.sh",
+            "cis-rules.json",
         }
         if filename not in allowed:
             raise HTTPException(status_code=404, detail="CIS script not found")
@@ -367,6 +370,36 @@ def create_app(
         if not target.is_file():
             raise HTTPException(status_code=404, detail="CIS script file missing")
         return PlainTextResponse(content=target.read_text(encoding="utf-8"), media_type="text/plain")
+
+    @application.get("/api/v1/cis/manifest.json")
+    def get_cis_manifest() -> dict:
+        kit_root = _resolve_kit_root()
+        if kit_root is None:
+            raise HTTPException(status_code=404, detail="Hardening kit not installed on server")
+        cis_dir = kit_root / "blueprints" / "shared" / "cis-hardening"
+        files: dict[str, dict] = {}
+        for name in (
+            "auto-harden.sh",
+            "cis-os.sh",
+            "cis-docker.sh",
+            "cis-windows.ps1",
+            "cis-k8s-policy.yaml",
+            "cis-postgres.conf",
+            "cis-check.sh",
+            "cis-rules.json",
+        ):
+            p = cis_dir / name
+            if p.is_file():
+                raw = p.read_bytes()
+                files[name] = {
+                    "sha256": hashlib.sha256(raw).hexdigest(),
+                    "size": len(raw),
+                    "url": f"/scripts/cis/{name}",
+                }
+        bundle_hash = hashlib.sha256(
+            "|".join(f"{k}:{v['sha256']}" for k, v in sorted(files.items())).encode("utf-8")
+        ).hexdigest()[:12]
+        return {"catalog_version": bundle_hash, "files": files}
 
     @application.get("/downloads/hardening-kit.tar.gz")
     def download_hardening_kit() -> Response:
@@ -391,7 +424,7 @@ def create_app(
         if not ok:
             raise HTTPException(status_code=401, detail="Invalid, expired, or already-used audit token")
 
-        findings, tool_statuses, summary = evaluate_infra_evidence(payload.evidence)
+        findings, tool_statuses, summary = evaluate_infra_evidence(payload.evidence, data_dir=cfg.DATA_DIR)
         control_results = build_control_results(tool_statuses, findings, profile=WorkloadProfile.STANDARD)
         gate_decision = evaluate_gate(control_results, profile=WorkloadProfile.STANDARD)
         scan_id = str(uuid.uuid4())
