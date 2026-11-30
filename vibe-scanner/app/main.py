@@ -1,8 +1,10 @@
 import asyncio
 import base64
 from collections import defaultdict, deque
+import io
 import secrets
 import shutil
+import tarfile
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -134,9 +136,10 @@ def create_app(
             "/api/v1/auth/logout",
             "/scripts/infra-audit.sh",
             "/scripts/infra-audit.ps1",
+            "/downloads/hardening-kit.tar.gz",
             "/api/v1/infra-audits",
         }
-        if request.url.path in public_paths:
+        if request.url.path in public_paths or request.url.path.startswith("/scripts/cis/"):
             return await call_next(request)
 
         auth_header = request.headers.get("Authorization", "")
@@ -337,6 +340,49 @@ def create_app(
     def get_windows_audit_script(request: Request) -> PlainTextResponse:
         script = build_windows_audit_script(_public_base_url(request))
         return PlainTextResponse(content=script, media_type="text/plain")
+
+    def _resolve_kit_root() -> Path | None:
+        for candidate in (cfg.DATA_DIR / "hardening-kit", Path(__file__).resolve().parent.parent.parent):
+            if (candidate / "blueprints").is_dir():
+                return candidate
+        return None
+
+    @application.get("/scripts/cis/{filename}")
+    def download_cis_script(filename: str) -> PlainTextResponse:
+        allowed = {
+            "cis-os.sh",
+            "cis-docker.sh",
+            "cis-windows.ps1",
+            "cis-k8s-policy.yaml",
+            "cis-postgres.conf",
+            "cis-check.sh",
+        }
+        if filename not in allowed:
+            raise HTTPException(status_code=404, detail="CIS script not found")
+        kit_root = _resolve_kit_root()
+        if kit_root is None:
+            raise HTTPException(status_code=404, detail="Hardening kit not installed on server")
+        target = kit_root / "blueprints" / "shared" / "cis-hardening" / filename
+        if not target.is_file():
+            raise HTTPException(status_code=404, detail="CIS script file missing")
+        return PlainTextResponse(content=target.read_text(encoding="utf-8"), media_type="text/plain")
+
+    @application.get("/downloads/hardening-kit.tar.gz")
+    def download_hardening_kit() -> Response:
+        kit_root = _resolve_kit_root()
+        if kit_root is None:
+            raise HTTPException(status_code=404, detail="Hardening kit not installed on server")
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+            for folder in ("blueprints", "ci-guardrails"):
+                src = kit_root / folder
+                if src.is_dir():
+                    tar.add(src, arcname=folder)
+        return Response(
+            content=buf.getvalue(),
+            media_type="application/gzip",
+            headers={"Content-Disposition": 'attachment; filename="vibe-hardening-kit.tar.gz"'},
+        )
 
     @application.post("/api/v1/infra-audits", status_code=201)
     def submit_infra_audit(payload: InfraAuditIntake) -> dict:

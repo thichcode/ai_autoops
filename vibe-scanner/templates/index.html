@@ -671,8 +671,22 @@
     <div id="tab-blueprints" class="tab-pane">
       <section class="flow-card">
         <div class="flow-step-head">
-          <h2 style="margin:0;">Production Hardening Blueprints &amp; CI Guardrails</h2>
-          <span class="muted">Clone the <code>ai_ops</code> repository on your target Linux VPS or CI runner before executing</span>
+          <div>
+            <h2 style="margin:0;">Production Hardening Blueprints &amp; CI Guardrails</h2>
+            <span class="muted">Download the bundle directly to your target Linux VPS, Windows Server, or CI runner</span>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <a href="/downloads/hardening-kit.tar.gz" class="btn-primary" style="text-decoration:none;">Download Kit (.tar.gz)</a>
+            <button type="button" class="btn-ghost" onclick="copyCmd(this, `curl -sSL ${window.location.origin}/downloads/hardening-kit.tar.gz | tar -xz`)">Copy curl | tar</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+          <a href="/scripts/cis/cis-os.sh" target="_blank" class="chip" style="text-decoration:none;">cis-os.sh</a>
+          <a href="/scripts/cis/cis-docker.sh" target="_blank" class="chip" style="text-decoration:none;">cis-docker.sh</a>
+          <a href="/scripts/cis/cis-windows.ps1" target="_blank" class="chip" style="text-decoration:none;">cis-windows.ps1</a>
+          <a href="/scripts/cis/cis-k8s-policy.yaml" target="_blank" class="chip" style="text-decoration:none;">cis-k8s-policy.yaml</a>
+          <a href="/scripts/cis/cis-postgres.conf" target="_blank" class="chip" style="text-decoration:none;">cis-postgres.conf</a>
+          <a href="/scripts/cis/cis-check.sh" target="_blank" class="chip" style="text-decoration:none;">cis-check.sh</a>
         </div>
         <div class="bp-grid">
           <div class="bp-card">
@@ -704,10 +718,11 @@ terraform apply -var="app_image=..."</div>
               <span class="step-num-pill">CIS Hardening · OS &amp; DB</span>
               <button type="button" class="btn-ghost" onclick="copyCardCmd(this)">Copy</button>
             </div>
-            <div class="node-title">CIS Level 1 Audit &amp; Remediation</div>
-            <div class="muted">Ubuntu sysctl, SSH, fail2ban, Docker daemon, PostgreSQL scram-sha-256.</div>
+            <div class="node-title">CIS Level 1 Hardening (OS · Docker · Win · K8s)</div>
+            <div class="muted">Ubuntu sysctl/UFW/auditd, Docker daemon, Windows CIS, K8s restricted PSA &amp; NetworkPolicy.</div>
             <div class="bp-cmd">sudo bash blueprints/shared/cis-hardening/cis-os.sh --dry-run
-bash blueprints/shared/cis-hardening/cis-check.sh</div>
+sudo bash blueprints/shared/cis-hardening/cis-docker.sh --dry-run
+kubectl apply -f blueprints/shared/cis-hardening/cis-k8s-policy.yaml</div>
           </div>
 
           <div class="bp-card">

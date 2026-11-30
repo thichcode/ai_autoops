@@ -24,6 +24,14 @@ check "CIS OS: ASLR enabled (randomize_va_space=2)" "$([[ "$aslr" == "2" ]] && e
 syncookies=$(cat /proc/sys/net/ipv4/tcp_syncookies 2>/dev/null || echo 0)
 check "CIS OS: TCP SYN cookies enabled" "$([[ "$syncookies" == "1" ]] && echo true || echo false)"
 
+suid_dump=$(cat /proc/sys/fs/suid_dumpable 2>/dev/null || echo 1)
+check "CIS OS: Core dumps disabled (fs.suid_dumpable=0)" "$([[ "$suid_dump" == "0" ]] && echo true || echo false)"
+
+dmesg_rest=$(cat /proc/sys/kernel/dmesg_restrict 2>/dev/null || echo 0)
+check "CIS OS: dmesg restricted (kernel.dmesg_restrict=1)" "$([[ "$dmesg_rest" == "1" ]] && echo true || echo false)"
+
+check "CIS OS: auditd active" "$(systemctl is-active auditd >/dev/null 2>&1 && echo true || echo false)"
+
 sshd_effective=$(sshd -T 2>/dev/null || true)
 if [[ -n "$sshd_effective" ]]; then
   check "CIS SSH: PermitRootLogin disabled" "$(echo "$sshd_effective" | grep -qi '^permitrootlogin no' && echo true || echo false)"
