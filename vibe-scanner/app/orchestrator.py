@@ -1,11 +1,15 @@
 import asyncio
+import hashlib
+import hmac
+import json
 import shutil
 from pathlib import Path
+import httpx
 from app.ai_summarizer import summarize_findings
 from app.config import Settings
 from app.gate import build_control_results, evaluate_gate
-from app.git_utils import clone_repo
-from app.models import Finding, ScanStatus, Severity, ToolStatus
+from app.git_utils import UnsafeRepoURLError, clone_repo, validate_repo_url
+from app.models import Finding, ScanJob, ScanStatus, Severity, ToolStatus
 from app.report import render_report_html, render_report_pdf
 from app.scanners.baas_probe import probe_baas
 from app.scanners.container import scan_container
@@ -182,5 +186,38 @@ async def run_scan_job(
         job.error = str(exc)
         store.update_job(job)
     finally:
+        await send_webhook_callback(job, settings.SESSION_SECRET)
         if repo_dir.exists():
             shutil.rmtree(repo_dir, ignore_errors=True)
+
+
+async def send_webhook_callback(
+    job: ScanJob,
+    signing_secret: str = "",
+    http_transport: httpx.AsyncBaseTransport | None = None,
+) -> None:
+    """Deliver signed JSON webhook notification when a scan finishes."""
+    if not job.webhook_url or not job.webhook_url.strip():
+        return
+    try:
+        clean_hook = validate_repo_url(job.webhook_url)
+        body = json.dumps(
+            {
+                "scan_id": job.scan_id,
+                "status": job.status.value,
+                "profile": job.profile.value,
+                "repo_url": job.repo_url,
+                "gate_decision": job.gate_decision.model_dump() if job.gate_decision else None,
+                "summary": job.summary.model_dump() if job.summary else None,
+                "error": job.error,
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+        if signing_secret:
+            sig = hmac.new(signing_secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+            headers["X-Vibe-Signature"] = f"sha256={sig}"
+        async with httpx.AsyncClient(timeout=8.0, transport=http_transport) as client:
+            await client.post(clean_hook, content=body, headers=headers)
+    except (UnsafeRepoURLError, Exception) as exc:  # noqa: BLE001
+        job.warnings.append(f"Webhook delivery failed: {exc}")

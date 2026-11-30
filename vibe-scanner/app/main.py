@@ -276,6 +276,7 @@ def create_app(
 
         try:
             clean_url = validate_repo_url(req.repo_url)
+            clean_webhook = validate_repo_url(req.webhook_url) if (req.webhook_url and req.webhook_url.strip()) else None
         except UnsafeRepoURLError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -286,6 +287,7 @@ def create_app(
             client_name=req.client_name,
             profile=req.profile,
             target_url=req.target_url,
+            webhook_url=clean_webhook,
             status=ScanStatus.QUEUED,
         )
         store.create_job(job)

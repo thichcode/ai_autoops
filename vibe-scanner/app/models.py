@@ -70,6 +70,7 @@ class ScanRequest(BaseModel):
     client_name: str | None = None
     profile: WorkloadProfile = WorkloadProfile.STANDARD
     target_url: str | None = None
+    webhook_url: str | None = None
 
 
 class ControlResult(BaseModel):
@@ -124,6 +125,7 @@ class ScanJob(BaseModel):
     client_name: str | None = None
     profile: WorkloadProfile = WorkloadProfile.STANDARD
     target_url: str | None = None
+    webhook_url: str | None = None
     status: ScanStatus = ScanStatus.QUEUED
     stage: str = "queued"
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())

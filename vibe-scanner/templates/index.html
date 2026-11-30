@@ -588,6 +588,27 @@
             </div>
           </div>
 
+          <div id="control-results-wrap" style="display:none;margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <strong style="font-size:12px;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);">Control Gate Results (6-State Contract)</strong>
+              <span id="manifest-hash" class="muted mono"></span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Check ID</th>
+                    <th>Control</th>
+                    <th>Status</th>
+                    <th>Actual</th>
+                    <th>Gate Action</th>
+                  </tr>
+                </thead>
+                <tbody id="control-results-body"></tbody>
+              </table>
+            </div>
+          </div>
+
           <div id="mode-web-panel" style="display:none;">
             <form id="web-form" class="form-grid">
               <div>
@@ -930,6 +951,79 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
         actions.style.display = "flex";
       } else {
         actions.style.display = "none";
+      }
+      renderControlResults(job);
+    }
+
+    function renderControlResults(job) {
+      const wrap = document.getElementById("control-results-wrap");
+      const body = document.getElementById("control-results-body");
+      const ctrls = job.control_results || [];
+      if (!ctrls.length) {
+        wrap.style.display = "none";
+        return;
+      }
+      wrap.style.display = "block";
+      const hash = job.gate_decision?.evidence_manifest_sha256 || "";
+      document.getElementById("manifest-hash").textContent = hash ? `sha256:${hash.slice(0, 12)}` : "";
+      const waivedIds = new Set((job.exceptions || []).map((e) => e.check_id));
+
+      body.replaceChildren();
+      for (const c of ctrls) {
+        const tr = document.createElement("tr");
+        const tdId = document.createElement("td");
+        tdId.className = "mono";
+        tdId.textContent = c.check_id;
+
+        const tdTitle = document.createElement("td");
+        tdTitle.textContent = c.title;
+
+        const tdStatus = document.createElement("td");
+        const stBadge = document.createElement("span");
+        const stCls = c.status === "PASS" ? "completed" : (c.status === "FAIL" || c.status === "ERROR" || c.status === "UNKNOWN" || c.status === "NOT_RUN" ? "failed" : "running");
+        stBadge.className = `badge ${stCls}`;
+        stBadge.textContent = c.status;
+        tdStatus.appendChild(stBadge);
+
+        const tdActual = document.createElement("td");
+        tdActual.className = "muted";
+        tdActual.textContent = c.detail || c.actual || "-";
+
+        const tdAction = document.createElement("td");
+        const canWaive = ["FAIL", "ERROR", "NOT_RUN", "UNKNOWN"].includes(c.status) && c.blocking && c.severity !== "critical" && !waivedIds.has(c.check_id);
+        if (waivedIds.has(c.check_id)) {
+          const w = document.createElement("span");
+          w.className = "muted";
+          w.textContent = "Waived (Exception)";
+          tdAction.appendChild(w);
+        } else if (canWaive) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn-ghost";
+          btn.textContent = "Accept Risk (14d)";
+          btn.addEventListener("click", () => addControlException(job.scan_id, c.check_id));
+          tdAction.appendChild(btn);
+        } else {
+          const dash = document.createElement("span");
+          dash.className = "muted";
+          dash.textContent = c.severity === "critical" && c.status !== "PASS" ? "Non-waivable" : "-";
+          tdAction.appendChild(dash);
+        }
+        tr.append(tdId, tdTitle, tdStatus, tdActual, tdAction);
+        body.appendChild(tr);
+      }
+    }
+
+    async function addControlException(scanId, checkId) {
+      const reason = window.prompt(`Reason for 14-day risk acceptance on ${checkId}:`, "Accepted for current release window");
+      if (!reason || !reason.trim()) return;
+      const res = await fetch(`/api/v1/scans/${encodeURIComponent(scanId)}/exceptions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ check_id: checkId, reason: reason.trim(), expires_days: 14 }),
+      });
+      if (res.ok) {
+        await watchScan(scanId);
       }
     }
 

@@ -70,72 +70,87 @@ class InfraAuditIntake(BaseModel):
     evidence: InfraEvidence
 
 
-def _eval_linux_os(ev: InfraEvidence) -> tuple[list[Finding], list[str]]:
+def _rule_cfg(
+    rules: dict,
+    rule_id: str,
+    default_title: str,
+    default_sev: Severity,
+    default_rem: str,
+) -> tuple[bool, str, Severity, str]:
+    entry = rules.get(rule_id) or {}
+    enabled = bool(entry.get("enabled", True))
+    title = str(entry.get("title") or default_title)
+    raw_sev = str(entry.get("severity") or default_sev.value).lower()
+    try:
+        sev = Severity(raw_sev)
+    except ValueError:
+        sev = default_sev
+    rem = str(entry.get("remediation") or default_rem)
+    return enabled, title, sev, rem
+
+
+def _eval_linux_os(ev: InfraEvidence, rules: dict | None = None) -> tuple[list[Finding], list[str]]:
+    rules = rules or {}
     out: list[Finding] = []
     missing: list[str] = []
     if not ev.aslr.strip():
         missing.append("ASLR")
     elif ev.aslr.strip() != "2":
-        out.append(
-            Finding(
-                layer="infra",
-                severity=Severity.HIGH,
-                title="CIS OS: Kernel ASLR is not fully enabled (randomize_va_space != 2)",
-                file_path="/proc/sys/kernel/randomize_va_space",
-                evidence=f"randomize_va_space={ev.aslr.strip()}",
-                remediation="Set kernel.randomize_va_space = 2 in /etc/sysctl.d/99-cis-network.conf and run sysctl --system.",
-            )
+        en, title, sev, rem = _rule_cfg(
+            rules,
+            "LINUX-ASLR-001",
+            "CIS OS: Kernel ASLR is not fully enabled (randomize_va_space != 2)",
+            Severity.HIGH,
+            "Set kernel.randomize_va_space = 2 in /etc/sysctl.d/99-cis-network.conf and run sysctl --system.",
         )
+        if en:
+            out.append(Finding(layer="infra", severity=sev, title=title, file_path="/proc/sys/kernel/randomize_va_space", evidence=f"randomize_va_space={ev.aslr.strip()}", remediation=rem))
     if not ev.tcp_syncookies.strip():
         missing.append("SYN-cookies")
     elif ev.tcp_syncookies.strip() != "1":
-        out.append(
-            Finding(
-                layer="infra",
-                severity=Severity.MEDIUM,
-                title="CIS OS: TCP SYN cookies disabled",
-                file_path="/proc/sys/net/ipv4/tcp_syncookies",
-                evidence=f"tcp_syncookies={ev.tcp_syncookies.strip()}",
-                remediation="Set net.ipv4.tcp_syncookies = 1 in /etc/sysctl.d/99-cis-network.conf.",
-            )
+        en, title, sev, rem = _rule_cfg(
+            rules,
+            "LINUX-SYN-001",
+            "CIS OS: TCP SYN cookies disabled",
+            Severity.MEDIUM,
+            "Set net.ipv4.tcp_syncookies = 1 in /etc/sysctl.d/99-cis-network.conf.",
         )
+        if en:
+            out.append(Finding(layer="infra", severity=sev, title=title, file_path="/proc/sys/net/ipv4/tcp_syncookies", evidence=f"tcp_syncookies={ev.tcp_syncookies.strip()}", remediation=rem))
     if ev.sshd_readable is False:
         missing.append("sshd -T")
     else:
         sshd_low = ev.sshd_config.lower()
         if "permitrootlogin no" not in sshd_low:
-            out.append(
-                Finding(
-                    layer="infra",
-                    severity=Severity.CRITICAL,
-                    title="CIS SSH: Root login is not disabled (PermitRootLogin != no)",
-                    file_path="/etc/ssh/sshd_config",
-                    evidence="PermitRootLogin != no",
-                    remediation="Set PermitRootLogin no in /etc/ssh/sshd_config.d/99-cis-hardening.conf and reload sshd.",
-                )
+            en, title, sev, rem = _rule_cfg(
+                rules,
+                "LINUX-SSH-001",
+                "CIS SSH: Root login is not disabled (PermitRootLogin != no)",
+                Severity.CRITICAL,
+                "Set PermitRootLogin no in /etc/ssh/sshd_config.d/99-cis-hardening.conf and reload sshd.",
             )
+            if en:
+                out.append(Finding(layer="infra", severity=sev, title=title, file_path="/etc/ssh/sshd_config", evidence="PermitRootLogin != no", remediation=rem))
         if "passwordauthentication no" not in sshd_low:
-            out.append(
-                Finding(
-                    layer="infra",
-                    severity=Severity.HIGH,
-                    title="CIS SSH: Password authentication is enabled",
-                    file_path="/etc/ssh/sshd_config",
-                    evidence="PasswordAuthentication != no",
-                    remediation="Set PasswordAuthentication no and enforce SSH key-only authentication.",
-                )
+            en, title, sev, rem = _rule_cfg(
+                rules,
+                "LINUX-SSH-002",
+                "CIS SSH: Password authentication is enabled",
+                Severity.HIGH,
+                "Set PasswordAuthentication no and enforce SSH key-only authentication.",
             )
+            if en:
+                out.append(Finding(layer="infra", severity=sev, title=title, file_path="/etc/ssh/sshd_config", evidence="PasswordAuthentication != no", remediation=rem))
     if ev.fail2ban_active.strip().lower() != "active":
-        out.append(
-            Finding(
-                layer="infra",
-                severity=Severity.MEDIUM,
-                title="CIS OS: fail2ban intrusion prevention service is not active",
-                file_path="systemd:fail2ban",
-                evidence=f"status={ev.fail2ban_active.strip() or 'inactive'}",
-                remediation="Install and enable fail2ban (apt install -y fail2ban && systemctl enable --now fail2ban).",
-            )
+        en, title, sev, rem = _rule_cfg(
+            rules,
+            "LINUX-F2B-001",
+            "CIS OS: fail2ban intrusion prevention service is not active",
+            Severity.MEDIUM,
+            "Install and enable fail2ban (apt install -y fail2ban && systemctl enable --now fail2ban).",
         )
+        if en:
+            out.append(Finding(layer="infra", severity=sev, title=title, file_path="systemd:fail2ban", evidence=f"status={ev.fail2ban_active.strip() or 'inactive'}", remediation=rem))
     if missing:
         out.append(
             Finding(
@@ -150,7 +165,8 @@ def _eval_linux_os(ev: InfraEvidence) -> tuple[list[Finding], list[str]]:
     return out, missing
 
 
-def _eval_windows_os(ev: InfraEvidence) -> tuple[list[Finding], list[str]]:
+def _eval_windows_os(ev: InfraEvidence, rules: dict | None = None) -> tuple[list[Finding], list[str]]:
+    rules = rules or {}
     out: list[Finding] = []
     missing: list[str] = []
 
@@ -159,55 +175,51 @@ def _eval_windows_os(ev: InfraEvidence) -> tuple[list[Finding], list[str]]:
     else:
         disabled_fw = [k for k, enabled in ev.win_firewall_profiles.items() if not enabled]
         if disabled_fw:
-            out.append(
-                Finding(
-                    layer="infra",
-                    severity=Severity.HIGH,
-                    title=f"CIS Windows: Windows Firewall disabled on profile(s): {', '.join(disabled_fw)}",
-                    file_path="NetFirewallProfile",
-                    evidence=", ".join(f"{k}=False" for k in disabled_fw),
-                    remediation="Enable all firewall profiles: Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True.",
-                )
+            en, title, sev, rem = _rule_cfg(
+                rules,
+                "WIN-FW-001",
+                f"CIS Windows: Windows Firewall disabled on profile(s): {', '.join(disabled_fw)}",
+                Severity.HIGH,
+                "Enable all firewall profiles: Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True.",
             )
+            if en:
+                out.append(Finding(layer="infra", severity=sev, title=f"{title} ({', '.join(disabled_fw)})" if "profile" not in title.lower() else title, file_path="NetFirewallProfile", evidence=", ".join(f"{k}=False" for k in disabled_fw), remediation=rem))
     if ev.win_defender_enabled is None:
         missing.append("Defender")
     elif ev.win_defender_enabled is False:
-        out.append(
-            Finding(
-                layer="infra",
-                severity=Severity.CRITICAL,
-                title="CIS Windows: Microsoft Defender Real-Time Protection is disabled",
-                file_path="MpComputerStatus",
-                evidence="RealTimeProtectionEnabled=False",
-                remediation="Enable real-time protection: Set-MpPreference -DisableRealtimeMonitoring $false.",
-            )
+        en, title, sev, rem = _rule_cfg(
+            rules,
+            "WIN-EDR-001",
+            "CIS Windows: Microsoft Defender Real-Time Protection is disabled",
+            Severity.CRITICAL,
+            "Enable real-time protection: Set-MpPreference -DisableRealtimeMonitoring $false.",
         )
+        if en:
+            out.append(Finding(layer="infra", severity=sev, title=title, file_path="MpComputerStatus", evidence="RealTimeProtectionEnabled=False", remediation=rem))
     if ev.win_smbv1_enabled is None:
         missing.append("SMBv1")
     elif ev.win_smbv1_enabled is True:
-        out.append(
-            Finding(
-                layer="infra",
-                severity=Severity.CRITICAL,
-                title="CIS Windows: Legacy SMBv1 protocol is enabled",
-                file_path="SmbServerConfiguration",
-                evidence="EnableSMB1Protocol=True",
-                remediation="Disable SMBv1: Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force.",
-            )
+        en, title, sev, rem = _rule_cfg(
+            rules,
+            "WIN-SMB-001",
+            "CIS Windows: Legacy SMBv1 protocol is enabled",
+            Severity.CRITICAL,
+            "Disable SMBv1: Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force.",
         )
+        if en:
+            out.append(Finding(layer="infra", severity=sev, title=title, file_path="SmbServerConfiguration", evidence="EnableSMB1Protocol=True", remediation=rem))
     if ev.win_rdp_enabled is None:
         missing.append("RDP")
     elif ev.win_rdp_enabled is True and ev.win_rdp_nla is False:
-        out.append(
-            Finding(
-                layer="infra",
-                severity=Severity.HIGH,
-                title="CIS Windows: RDP is enabled without Network Level Authentication (NLA)",
-                file_path="HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp",
-                evidence="fDenyTSConnections=0, UserAuthentication=0",
-                remediation="Enable NLA on RDP or restrict RDP behind VPN / Bastion.",
-            )
+        en, title, sev, rem = _rule_cfg(
+            rules,
+            "WIN-RDP-001",
+            "CIS Windows: RDP is enabled without Network Level Authentication (NLA)",
+            Severity.HIGH,
+            "Enable NLA on RDP or restrict RDP behind VPN / Bastion.",
         )
+        if en:
+            out.append(Finding(layer="infra", severity=sev, title=title, file_path="HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp", evidence="fDenyTSConnections=0, UserAuthentication=0", remediation=rem))
     if missing:
         out.append(
             Finding(
@@ -229,11 +241,12 @@ def evaluate_infra_evidence(
     """Evaluate raw OS, Docker, and K8s evidence server-side against CIS/production rules."""
     catalog = load_cis_catalog(data_dir)
     catalog_ver = str(catalog.get("catalog_version", "builtin"))
+    rules = catalog.get("rules") or {}
     is_windows = ev.os_type.strip().lower() == "windows"
     if is_windows:
-        os_findings, os_missing = _eval_windows_os(ev)
+        os_findings, os_missing = _eval_windows_os(ev, rules)
     else:
-        os_findings, os_missing = _eval_linux_os(ev)
+        os_findings, os_missing = _eval_linux_os(ev, rules)
 
     docker_findings: list[Finding] = []
     docker_inaccessible = ev.docker_present is True and ev.docker_accessible is False

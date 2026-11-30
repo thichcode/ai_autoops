@@ -122,3 +122,61 @@ def test_bearer_api_key_cors_evidence_and_exceptions(tmp_path: Path, monkeypatch
         r_tar = client.get("/downloads/hardening-kit.tar.gz")
         assert r_tar.status_code == 200
         assert r_tar.headers["content-type"] == "application/gzip"
+
+
+@pytest.mark.asyncio
+async def test_webhook_callback_signs_payload(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.models import ScanJob, ScanStatus
+    from app.orchestrator import send_webhook_callback
+
+    monkeypatch.setattr("app.orchestrator.validate_repo_url", lambda url: url)
+    captured: list[tuple[str, bytes]] = []
+
+    def fake_hook(request: httpx.Request) -> httpx.Response:
+        captured.append((request.headers.get("x-vibe-signature", ""), request.content))
+        return httpx.Response(200, json={"ok": True})
+
+    job = ScanJob(
+        scan_id="11111111-1111-1111-1111-111111111111",
+        repo_url="https://github.com/org/repo",
+        webhook_url="https://hooks.example.com/vibe",
+        status=ScanStatus.COMPLETED,
+    )
+    await send_webhook_callback(job, signing_secret="hook-secret", http_transport=httpx.MockTransport(fake_hook))
+    assert len(captured) == 1
+    assert captured[0][0].startswith("sha256=")
+
+
+def test_cis_catalog_rules_override_enabled_and_severity(tmp_path: Path) -> None:
+    import json
+    from app.infra_audit import InfraEvidence, evaluate_infra_evidence
+
+    cis_dir = tmp_path / "hardening-kit" / "blueprints" / "shared" / "cis-hardening"
+    cis_dir.mkdir(parents=True)
+    (cis_dir / "cis-rules.json").write_text(
+        json.dumps(
+            {
+                "catalog_version": "2.0.test",
+                "rules": {
+                    "LINUX-F2B-001": {"enabled": False},
+                    "LINUX-ASLR-001": {"enabled": True, "severity": "critical", "title": "Custom ASLR"},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    ev = InfraEvidence(
+        os_type="linux",
+        hostname="test-vm",
+        aslr="0",
+        tcp_syncookies="1",
+        sshd_readable=True,
+        sshd_config="permitrootlogin no\npasswordauthentication no",
+        fail2ban_active="inactive",
+        docker_present=False,
+    )
+    findings, _, summary = evaluate_infra_evidence(ev, data_dir=tmp_path)
+    assert len(findings) == 1
+    assert findings[0].title == "Custom ASLR"
+    assert findings[0].severity.value == "critical"
+    assert "catalog 2.0.test" in summary.executive_summary
