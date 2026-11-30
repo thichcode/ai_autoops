@@ -9,7 +9,8 @@ set -euo pipefail
 MODE="dry-run"
 AUDIT_TOKEN=""
 API_URL="${VIBE_API_URL:-https://149-118-131-163.sslip.io}"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_SRC="${BASH_SOURCE[0]:-}"
+SCRIPT_DIR="$(if [[ -n "$SCRIPT_SRC" ]]; then cd "$(dirname "$SCRIPT_SRC")" && pwd; fi)"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -25,7 +26,7 @@ log() { echo "[AUTO-HARDEN] $*"; }
 
 fetch_or_local() {
   local fname="$1"
-  if [[ -f "${SCRIPT_DIR}/${fname}" ]]; then
+  if [[ -n "$SCRIPT_DIR" && -f "${SCRIPT_DIR}/${fname}" ]]; then
     cat "${SCRIPT_DIR}/${fname}"
   else
     curl -fsSL "${API_URL}/scripts/cis/${fname}"
