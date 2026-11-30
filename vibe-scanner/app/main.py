@@ -350,6 +350,7 @@ def create_app(
     @application.get("/scripts/cis/{filename}")
     def download_cis_script(filename: str) -> PlainTextResponse:
         allowed = {
+            "auto-harden.sh",
             "cis-os.sh",
             "cis-docker.sh",
             "cis-windows.ps1",

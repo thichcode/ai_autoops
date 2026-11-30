@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Auto-detect OS, Docker, and Kubernetes on host, apply CIS Level 1 hardening, and verify.
+# Usage:
+#   sudo bash auto-harden.sh --dry-run
+#   sudo bash auto-harden.sh --apply [--token <ONE_TIME_AUDIT_TOKEN>] [--api-url https://149-118-131-163.sslip.io]
+
+MODE="dry-run"
+AUDIT_TOKEN=""
+API_URL="${VIBE_API_URL:-https://149-118-131-163.sslip.io}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dry-run) MODE="dry-run"; shift ;;
+    --apply) MODE="apply"; shift ;;
+    --token) AUDIT_TOKEN="$2"; shift 2 ;;
+    --api-url) API_URL="${2%/}"; shift 2 ;;
+    *) echo "Unknown option: $1" >&2; exit 1 ;;
+  esac
+done
+
+log() { echo "[AUTO-HARDEN] $*"; }
+
+fetch_or_local() {
+  local fname="$1"
+  if [[ -f "${SCRIPT_DIR}/${fname}" ]]; then
+    cat "${SCRIPT_DIR}/${fname}"
+  else
+    curl -fsSL "${API_URL}/scripts/cis/${fname}"
+  fi
+}
+
+run_cis_script() {
+  local fname="$1"
+  local flag="$2"
+  local tmp
+  tmp="$(mktemp)"
+  fetch_or_local "$fname" > "$tmp"
+  chmod +x "$tmp"
+  bash "$tmp" "$flag"
+  rm -f "$tmp"
+}
+
+FLAG="--dry-run"
+if [[ "$MODE" == "apply" ]]; then
+  FLAG=""
+  if [[ "$(id -u)" -ne 0 ]]; then
+    echo "[ERR] --apply requires root (run with sudo)." >&2
+    exit 1
+  fi
+fi
+
+log "Mode: $MODE | Detecting environment..."
+
+# 1. Linux OS (Ubuntu/Debian)
+if [[ -f /etc/os-release ]] && grep -qiE 'ubuntu|debian' /etc/os-release; then
+  log "Detected Debian/Ubuntu OS -> running cis-os.sh ${FLAG}"
+  run_cis_script "cis-os.sh" "${FLAG:-}"
+else
+  log "Non-Debian/Ubuntu OS detected -> skipping cis-os.sh"
+fi
+
+# 2. Docker Daemon
+if command -v docker >/dev/null 2>&1 && systemctl is-active docker >/dev/null 2>&1; then
+  log "Detected active Docker daemon -> running cis-docker.sh ${FLAG}"
+  run_cis_script "cis-docker.sh" "${FLAG:-}"
+else
+  log "Docker daemon not active -> skipping cis-docker.sh"
+fi
+
+# 3. Kubernetes / RKE2
+if command -v kubectl >/dev/null 2>&1 && kubectl cluster-info >/dev/null 2>&1; then
+  if [[ "$MODE" == "dry-run" ]]; then
+    log "Detected reachable Kubernetes cluster -> (dry-run) would apply cis-k8s-policy.yaml"
+  else
+    log "Detected reachable Kubernetes cluster -> applying cis-k8s-policy.yaml"
+    tmp_k8s="$(mktemp)"
+    fetch_or_local "cis-k8s-policy.yaml" > "$tmp_k8s"
+    kubectl apply -f "$tmp_k8s"
+    rm -f "$tmp_k8s"
+  fi
+else
+  log "No reachable Kubernetes cluster -> skipping cis-k8s-policy.yaml"
+fi
+
+# 4. Post-hardening verification
+log "Running local CIS verification (cis-check.sh)..."
+run_cis_script "cis-check.sh" "" || true
+
+if [[ -n "$AUDIT_TOKEN" ]]; then
+  log "Submitting post-hardening verification evidence to $API_URL..."
+  curl -fsSL "${API_URL}/scripts/infra-audit.sh" | bash -s -- --token "$AUDIT_TOKEN" --api-url "$API_URL"
+fi
+
+log "Auto-detect & hardening flow finished ($MODE)."

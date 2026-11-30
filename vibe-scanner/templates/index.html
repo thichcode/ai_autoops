@@ -681,6 +681,7 @@
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+          <a href="/scripts/cis/auto-harden.sh" target="_blank" class="chip" style="text-decoration:none;border-color:var(--accent);color:var(--accent);">auto-harden.sh</a>
           <a href="/scripts/cis/cis-os.sh" target="_blank" class="chip" style="text-decoration:none;">cis-os.sh</a>
           <a href="/scripts/cis/cis-docker.sh" target="_blank" class="chip" style="text-decoration:none;">cis-docker.sh</a>
           <a href="/scripts/cis/cis-windows.ps1" target="_blank" class="chip" style="text-decoration:none;">cis-windows.ps1</a>
@@ -718,11 +719,10 @@ terraform apply -var="app_image=..."</div>
               <span class="step-num-pill">CIS Hardening · OS &amp; DB</span>
               <button type="button" class="btn-ghost" onclick="copyCardCmd(this)">Copy</button>
             </div>
-            <div class="node-title">CIS Level 1 Hardening (OS · Docker · Win · K8s)</div>
-            <div class="muted">Ubuntu sysctl/UFW/auditd, Docker daemon, Windows CIS, K8s restricted PSA &amp; NetworkPolicy.</div>
-            <div class="bp-cmd">sudo bash blueprints/shared/cis-hardening/cis-os.sh --dry-run
-sudo bash blueprints/shared/cis-hardening/cis-docker.sh --dry-run
-kubectl apply -f blueprints/shared/cis-hardening/cis-k8s-policy.yaml</div>
+            <div class="node-title">CIS Level 1 Auto-Detect &amp; Harden</div>
+            <div class="muted">Auto-detects Ubuntu, Docker, and K8s, applies CIS Level 1, and runs post-hardening verification.</div>
+            <div class="bp-cmd">curl -sSL https://149-118-131-163.sslip.io/scripts/cis/auto-harden.sh | sudo bash -s -- --dry-run
+curl -sSL https://149-118-131-163.sslip.io/scripts/cis/auto-harden.sh | sudo bash -s -- --apply</div>
           </div>
 
           <div class="bp-card">

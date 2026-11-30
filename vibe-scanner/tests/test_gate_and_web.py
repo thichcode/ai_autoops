@@ -110,7 +110,7 @@ def test_bearer_api_key_cors_evidence_and_exceptions(tmp_path: Path, monkeypatch
         assert exc_resp.json()["gate_decision"]["decision"] == "PASS"
 
         # Hardening kit & CIS script downloads are public
-        for fname in ("cis-os.sh", "cis-docker.sh", "cis-windows.ps1", "cis-k8s-policy.yaml", "cis-check.sh"):
+        for fname in ("auto-harden.sh", "cis-os.sh", "cis-docker.sh", "cis-windows.ps1", "cis-k8s-policy.yaml", "cis-check.sh"):
             r_cis = client.get(f"/scripts/cis/{fname}")
             assert r_cis.status_code == 200
         assert client.get("/scripts/cis/unknown.sh").status_code == 404
