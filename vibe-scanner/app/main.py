@@ -8,13 +8,16 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 import httpx
+from datetime import datetime, timedelta, timezone
 from fastapi import Body, BackgroundTasks, FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from pydantic import BaseModel
 from app.auth import OTPManager, load_or_create_secret, send_telegram_otp, sign_session, verify_session
 from app.cleanup import periodic_cleanup_loop
 from app.config import Settings, get_settings
+from app.gate import build_control_results, evaluate_gate
 from app.git_utils import UnsafeRepoURLError, validate_repo_url
 from app.infra_audit import (
     InfraAuditIntake,
@@ -22,14 +25,29 @@ from app.infra_audit import (
     build_windows_audit_script,
     evaluate_infra_evidence,
 )
-from app.models import ScanJob, ScanRequest, ScanStatus
+from app.models import AuditSummary, ExceptionRecord, ScanJob, ScanRequest, ScanStatus, Severity, ToolStatus, WorkloadProfile
 from app.orchestrator import run_scan_job
 from app.report import render_report_html, render_report_pdf
+from app.scanners.web_probe import probe_web_target
 from app.store import ScanStore
 
 
 class InfraTokenRequest(BaseModel):
     client_name: str | None = None
+    profile: WorkloadProfile = WorkloadProfile.STANDARD
+
+
+class ExceptionCreateRequest(BaseModel):
+    check_id: str
+    reason: str
+    expires_days: int = 14
+    approved_by: str = "admin"
+
+
+class WebAuditRequest(BaseModel):
+    target_url: str
+    client_name: str | None = None
+    profile: WorkloadProfile = WorkloadProfile.STANDARD
 
 
 class OTPRequestPayload(BaseModel):
@@ -79,6 +97,18 @@ def create_app(
 
     application = FastAPI(title="Vibe-Scanner — Vibe-Audit Kit", version="1.0.0", lifespan=lifespan)
 
+    cors_origins = [o.strip() for o in cfg.CORS_ORIGINS.split(",") if o.strip()]
+    if cors_origins:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=cors_origins,
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
+
+    api_keys = [k.strip() for k in cfg.API_KEYS.split(",") if k.strip()]
+
     def _client_ip(request: Request) -> str:
         real_ip = (request.headers.get("x-real-ip") or "").strip()
         if real_ip:
@@ -108,6 +138,13 @@ def create_app(
         }
         if request.url.path in public_paths:
             return await call_next(request)
+
+        auth_header = request.headers.get("Authorization", "")
+        if api_keys and auth_header.startswith("Bearer "):
+            token = auth_header[7:].strip()
+            if any(secrets.compare_digest(token, k) for k in api_keys):
+                return await call_next(request)
+            return Response(status_code=401, content="Invalid API key")
 
         if otp_enabled:
             cookie = request.cookies.get("vibe_session", "")
@@ -242,6 +279,8 @@ def create_app(
             scan_id=scan_id,
             repo_url=clean_url,
             client_name=req.client_name,
+            profile=req.profile,
+            target_url=req.target_url,
             status=ScanStatus.QUEUED,
         )
         store.create_job(job)
@@ -306,6 +345,8 @@ def create_app(
             raise HTTPException(status_code=401, detail="Invalid, expired, or already-used audit token")
 
         findings, tool_statuses, summary = evaluate_infra_evidence(payload.evidence)
+        control_results = build_control_results(tool_statuses, findings, profile=WorkloadProfile.STANDARD)
+        gate_decision = evaluate_gate(control_results, profile=WorkloadProfile.STANDARD)
         scan_id = str(uuid.uuid4())
         job = ScanJob(
             scan_id=scan_id,
@@ -315,6 +356,8 @@ def create_app(
             stage="completed",
             findings=findings,
             tool_statuses=tool_statuses,
+            control_results=control_results,
+            gate_decision=gate_decision,
             summary=summary,
         )
         report_dir = cfg.DATA_DIR / "reports" / scan_id
@@ -333,6 +376,110 @@ def create_app(
             "critical": summary.critical_count,
             "high": summary.high_count,
             "medium": summary.medium_count,
+            "gate_decision": gate_decision.decision,
+        }
+
+    @application.get("/api/v1/scans/{scan_id}/evidence.json")
+    def get_scan_evidence(scan_id: str) -> dict:
+        clean_id = _validate_scan_id(scan_id)
+        job = store.get_job(clean_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Scan job not found")
+        return {
+            "schema_version": "1.0",
+            "scan_id": job.scan_id,
+            "repo_url": job.repo_url,
+            "client_name": job.client_name,
+            "profile": job.profile.value,
+            "gate_decision": job.gate_decision.model_dump() if job.gate_decision else None,
+            "control_results": [c.model_dump() for c in job.control_results],
+            "exceptions": [e.model_dump() for e in job.exceptions],
+            "findings": [f.model_dump() for f in job.findings],
+        }
+
+    @application.post("/api/v1/scans/{scan_id}/exceptions", status_code=201)
+    def create_scan_exception(scan_id: str, payload: ExceptionCreateRequest) -> dict:
+        clean_id = _validate_scan_id(scan_id)
+        job = store.get_job(clean_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Scan job not found")
+        expires_at = (datetime.now(timezone.utc) + timedelta(days=max(1, min(payload.expires_days, 90)))).isoformat()
+        exc = ExceptionRecord(
+            exception_id=str(uuid.uuid4()),
+            check_id=payload.check_id.strip(),
+            reason=payload.reason.strip(),
+            approved_by=payload.approved_by.strip() or "admin",
+            expires_at=expires_at,
+        )
+        job.exceptions.append(exc)
+        job.gate_decision = evaluate_gate(job.control_results, profile=job.profile, exceptions=job.exceptions)
+        store.update_job(job)
+        return {"exception": exc.model_dump(), "gate_decision": job.gate_decision.model_dump()}
+
+    @application.post("/api/v1/web-audits", status_code=201)
+    async def run_web_audit(payload: WebAuditRequest) -> dict:
+        try:
+            clean_url = validate_repo_url(payload.target_url)
+        except UnsafeRepoURLError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        findings, warnings = await probe_web_target(clean_url)
+        has_err = any("error" in w.lower() for w in warnings)
+        has_fail = any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in findings)
+        ts = ToolStatus(
+            name="Web / TLS & Public Ports",
+            status="error" if has_err else ("fail" if has_fail else "pass"),
+            findings_count=len(findings),
+            detail="; ".join(warnings) if warnings else "External TLS, security headers & sensitive port probe",
+        )
+        control_results = build_control_results([ts], findings, profile=payload.profile)
+        gate_decision = evaluate_gate(control_results, profile=payload.profile)
+        crit = sum(1 for f in findings if f.severity == Severity.CRITICAL)
+        high = sum(1 for f in findings if f.severity == Severity.HIGH)
+        med = sum(1 for f in findings if f.severity == Severity.MEDIUM)
+        summary = AuditSummary(
+            critical_count=crit,
+            high_count=high,
+            medium_count=med,
+            executive_summary=(
+                f"External Web/TLS & port exposure probe for {clean_url} ({payload.profile.value}): "
+                f"{crit} critical, {high} high, {med} medium finding(s). Release gate: {gate_decision.decision}."
+            ),
+            business_risks=[f.title for f in findings[:5]] or ["No external TLS or port exposure issues detected."],
+            recommended_next_steps=[f.remediation for f in findings[:5]] or ["Maintain TLS & security header posture."],
+        )
+        scan_id = str(uuid.uuid4())
+        job = ScanJob(
+            scan_id=scan_id,
+            repo_url=clean_url,
+            client_name=payload.client_name,
+            profile=payload.profile,
+            target_url=clean_url,
+            status=ScanStatus.COMPLETED,
+            stage="completed",
+            findings=findings,
+            warnings=warnings,
+            tool_statuses=[ts],
+            control_results=control_results,
+            gate_decision=gate_decision,
+            summary=summary,
+        )
+        report_dir = cfg.DATA_DIR / "reports" / scan_id
+        report_dir.mkdir(parents=True, exist_ok=True)
+        html = render_report_html(job)
+        (report_dir / "report.html").write_text(html, encoding="utf-8")
+        try:
+            render_report_pdf(html, report_dir / "report.pdf")
+        except Exception as exc:  # noqa: BLE001
+            job.warnings.append(f"PDF export unavailable: {exc}")
+        store.create_job(job)
+        return {
+            "scan_id": scan_id,
+            "status": job.status.value,
+            "gate_decision": gate_decision.decision,
+            "critical": crit,
+            "high": high,
+            "medium": med,
         }
 
     return application

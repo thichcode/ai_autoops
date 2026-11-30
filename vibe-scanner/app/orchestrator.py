@@ -3,6 +3,7 @@ import shutil
 from pathlib import Path
 from app.ai_summarizer import summarize_findings
 from app.config import Settings
+from app.gate import build_control_results, evaluate_gate
 from app.git_utils import clone_repo
 from app.models import Finding, ScanStatus, Severity, ToolStatus
 from app.report import render_report_html, render_report_pdf
@@ -11,6 +12,7 @@ from app.scanners.container import scan_container
 from app.scanners.sast_deps import scan_sast_and_deps
 from app.scanners.secrets import scan_secrets
 from app.scanners.sonar import scan_sonar
+from app.scanners.web_probe import probe_web_target
 from app.store import ScanStore
 
 
@@ -18,6 +20,7 @@ def _build_tool_statuses(
     findings: list[Finding],
     warnings: list[str],
     settings: Settings,
+    target_url: str | None = None,
 ) -> list[ToolStatus]:
     def _warn_for(prefixes: tuple[str, ...]) -> str | None:
         for w in warnings:
@@ -52,6 +55,7 @@ def _build_tool_statuses(
     baas_f = [f for f in findings if f.layer == "baas"]
     sonar_f = [f for f in findings if f.layer == "sonar"]
     ctr_f = [f for f in findings if f.layer == "container"]
+    web_f = [f for f in findings if f.layer == "web"]
 
     sonar_gate_hits = sum(1 for f in sonar_f if f.severity == Severity.CRITICAL or "Hotspot" in f.title)
 
@@ -87,6 +91,13 @@ def _build_tool_statuses(
             ctr_f,
             fail_if=any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in ctr_f),
         ),
+        _gate_status(
+            "Web / TLS & Public Ports",
+            ("web tls probe", "web http probe", "web probe skipped"),
+            web_f,
+            fail_if=any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in web_f),
+            skipped_reason="" if (target_url and target_url.strip()) else "No target_url provided",
+        ),
     ]
 
 
@@ -118,7 +129,7 @@ async def run_scan_job(
         job.stage = "scanning"
         store.update_job(job)
 
-        (sec_f, sec_w), (sast_f, sast_w), (baas_f, baas_w), (sonar_f, sonar_w), (ctr_f, ctr_w) = await asyncio.gather(
+        (sec_f, sec_w), (sast_f, sast_w), (baas_f, baas_w), (sonar_f, sonar_w), (ctr_f, ctr_w), (web_f, web_w) = await asyncio.gather(
             scan_secrets(repo_dir, timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS),
             scan_sast_and_deps(repo_dir, timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS),
             probe_baas(repo_dir),
@@ -135,10 +146,13 @@ async def run_scan_job(
                 enable_image_build=settings.ENABLE_IMAGE_BUILD_SCAN,
                 timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS,
             ),
+            probe_web_target(job.target_url),
         )
-        job.findings = [*sec_f, *sast_f, *baas_f, *sonar_f, *ctr_f]
-        job.warnings.extend([*sec_w, *sast_w, *baas_w, *sonar_w, *ctr_w])
-        job.tool_statuses = _build_tool_statuses(job.findings, job.warnings, settings)
+        job.findings = [*sec_f, *sast_f, *baas_f, *sonar_f, *ctr_f, *web_f]
+        job.warnings.extend([*sec_w, *sast_w, *baas_w, *sonar_w, *ctr_w, *web_w])
+        job.tool_statuses = _build_tool_statuses(job.findings, job.warnings, settings, target_url=job.target_url)
+        job.control_results = build_control_results(job.tool_statuses, job.findings, profile=job.profile)
+        job.gate_decision = evaluate_gate(job.control_results, profile=job.profile, exceptions=job.exceptions)
 
         job.stage = "summarizing"
         store.update_job(job)

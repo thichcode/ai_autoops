@@ -27,7 +27,9 @@
   <div class="meta">
     <div><strong>Repository:</strong> {{ job.repo_url }}</div>
     {% if job.client_name %}<div><strong>Client:</strong> {{ job.client_name }}</div>{% endif %}
+    <div><strong>Profile:</strong> {{ job.profile.value if job.profile else "STANDARD" }}{% if job.gate_decision %} | <strong>Release Gate:</strong> <span class="badge status-{{ 'pass' if job.gate_decision.decision == 'PASS' else 'fail' }}">{{ job.gate_decision.decision }}</span>{% endif %}</div>
     <div><strong>Scan ID:</strong> {{ job.scan_id }} | <strong>Timestamp:</strong> {{ job.created_at }}</div>
+    {% if job.gate_decision and job.gate_decision.evidence_manifest_sha256 %}<div><strong>Evidence SHA-256:</strong> <code>{{ job.gate_decision.evidence_manifest_sha256 }}</code></div>{% endif %}
   </div>
 
   {% if job.summary %}

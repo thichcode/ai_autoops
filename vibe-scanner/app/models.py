@@ -20,6 +20,25 @@ class ScanStatus(str, Enum):
     FAILED = "failed"
 
 
+class ControlStatus(str, Enum):
+    """Canonical 6-state control evaluation status (viber-audit.md)."""
+
+    PASS = "PASS"
+    FAIL = "FAIL"
+    ERROR = "ERROR"
+    NOT_RUN = "NOT_RUN"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+    UNKNOWN = "UNKNOWN"
+
+
+class WorkloadProfile(str, Enum):
+    """Target workload assurance profile."""
+
+    FAST = "FAST"
+    STANDARD = "STANDARD"
+    STRICT = "STRICT"
+
+
 class Finding(BaseModel):
     """Single security or hygiene finding emitted by a scanner layer."""
 
@@ -49,6 +68,43 @@ class ScanRequest(BaseModel):
     repo_url: str
     git_token: str | None = None
     client_name: str | None = None
+    profile: WorkloadProfile = WorkloadProfile.STANDARD
+    target_url: str | None = None
+
+
+class ControlResult(BaseModel):
+    """Canonical evidence contract for an individual security control check."""
+
+    check_id: str
+    title: str
+    status: ControlStatus
+    severity: Severity = Severity.HIGH
+    blocking: bool = True
+    observed_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    expected: str = ""
+    actual: str = ""
+    detail: str = ""
+    applicability_reason: str = ""
+    evidence_sha256: str = ""
+
+
+class ExceptionRecord(BaseModel):
+    """Time-bound risk acceptance exception for a non-critical control."""
+
+    exception_id: str
+    check_id: str
+    reason: str
+    approved_by: str = "admin"
+    expires_at: str
+
+
+class GateDecision(BaseModel):
+    """Deterministic release gate evaluation result."""
+
+    decision: str = "PASS"  # "PASS" | "BLOCKED"
+    profile: WorkloadProfile = WorkloadProfile.STANDARD
+    blockers: list[str] = Field(default_factory=list)
+    evidence_manifest_sha256: str = ""
 
 
 class ToolStatus(BaseModel):
@@ -66,11 +122,16 @@ class ScanJob(BaseModel):
     scan_id: str
     repo_url: str
     client_name: str | None = None
+    profile: WorkloadProfile = WorkloadProfile.STANDARD
+    target_url: str | None = None
     status: ScanStatus = ScanStatus.QUEUED
     stage: str = "queued"
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     findings: list[Finding] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     tool_statuses: list[ToolStatus] = Field(default_factory=list)
+    control_results: list[ControlResult] = Field(default_factory=list)
+    exceptions: list[ExceptionRecord] = Field(default_factory=list)
+    gate_decision: GateDecision | None = None
     summary: AuditSummary | None = None
     error: str | None = None

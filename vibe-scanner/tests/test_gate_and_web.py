@@ -1,0 +1,110 @@
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from app.config import Settings
+from app.gate import build_control_results, evaluate_gate
+from app.main import create_app
+from app.models import ControlStatus, ExceptionRecord, ToolStatus, WorkloadProfile
+from app.scanners.web_probe import probe_web_target
+
+
+def test_gate_6_states_strict_profile_and_exceptions() -> None:
+    statuses = [
+        ToolStatus(name="Gitleaks (Git Secrets)", status="pass", findings_count=0),
+        ToolStatus(name="Semgrep (SAST)", status="fail", findings_count=2),
+        ToolStatus(name="CIS Windows Host Hardening", status="error", findings_count=1, detail="run PowerShell as Administrator"),
+        ToolStatus(name="Web / TLS & Public Ports", status="skipped", detail="No target_url provided"),
+    ]
+    ctrls = build_control_results(statuses, [], profile=WorkloadProfile.STRICT)
+    by_id = {c.check_id: c for c in ctrls}
+    assert by_id["SRC-SECRET-001"].status == ControlStatus.PASS
+    assert by_id["SRC-SAST-001"].status == ControlStatus.FAIL
+    assert by_id["INFRA-WIN-001"].status == ControlStatus.UNKNOWN
+    assert by_id["WEB-TLS-001"].status == ControlStatus.NOT_RUN
+
+    gate = evaluate_gate(ctrls, profile=WorkloadProfile.STRICT)
+    assert gate.decision == "BLOCKED"
+    assert "SRC-SAST-001:FAIL" in gate.blockers
+    assert "INFRA-WIN-001:UNKNOWN" in gate.blockers
+    assert "WEB-TLS-001:NOT_RUN" in gate.blockers
+
+    # Exception can waive HIGH controls, never CRITICAL
+    future = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat()
+    excs = [
+        ExceptionRecord(exception_id="1", check_id="SRC-SAST-001", reason="Accepted for sprint", expires_at=future),
+        ExceptionRecord(exception_id="2", check_id="INFRA-WIN-001", reason="Accepted", expires_at=future),
+        ExceptionRecord(exception_id="3", check_id="WEB-TLS-001", reason="Internal only", expires_at=future),
+    ]
+    gate2 = evaluate_gate(ctrls, profile=WorkloadProfile.STRICT, exceptions=excs)
+    assert gate2.decision == "PASS"
+
+
+@pytest.mark.asyncio
+async def test_probe_web_target_detects_missing_headers(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.scanners.web_probe.validate_repo_url", lambda url: url)
+    transport = httpx.MockTransport(lambda req: httpx.Response(200, text="ok", headers={}))
+    findings, warnings = await probe_web_target("http://example.com", http_transport=transport)
+    assert warnings == []
+    titles = [f.title for f in findings]
+    assert any("does not enforce HTTPS" in t for t in titles)
+    assert any("HSTS" in t for t in titles)
+    assert any("Content-Security-Policy" in t for t in titles)
+
+
+def test_bearer_api_key_cors_evidence_and_exceptions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.main.validate_repo_url", lambda url: url)
+    settings = Settings(
+        DATA_DIR=tmp_path / "data",
+        TEMP_SCAN_DIR=tmp_path / "tmp",
+        TELEGRAM_BOT_TOKEN="123:ABC",
+        TELEGRAM_CHAT_ID="999999",
+        SESSION_SECRET="test-secret",
+        API_KEYS="ext-portal-key-123",
+        CORS_ORIGINS="https://portal.example.com",
+    )
+    app = create_app(settings)
+    with TestClient(app) as client:
+        # Unauthenticated API call fails
+        assert client.get("/api/v1/scans").status_code == 401
+        # Wrong bearer fails
+        assert client.get("/api/v1/scans", headers={"Authorization": "Bearer wrong"}).status_code == 401
+        # Valid bearer succeeds even when Telegram OTP is enabled
+        headers = {"Authorization": "Bearer ext-portal-key-123", "Origin": "https://portal.example.com"}
+        r = client.get("/api/v1/scans", headers=headers)
+        assert r.status_code == 200
+        assert r.headers.get("access-control-allow-origin") == "https://portal.example.com"
+
+        # Create infra audit via one-time token then inspect evidence.json & add exception
+        tok = client.post("/api/v1/infra-audits/tokens", headers=headers).json()["token"]
+        intake = client.post(
+            "/api/v1/infra-audits",
+            json={
+                "token": tok,
+                "evidence": {
+                    "os_type": "windows",
+                    "hostname": "WIN-API-TEST",
+                    "win_is_admin": False,
+                    "win_firewall_profiles": {"Domain": True, "Public": True, "Private": True},
+                    "win_defender_enabled": True,
+                    "win_smbv1_enabled": None,
+                    "win_rdp_enabled": False,
+                },
+            },
+        )
+        assert intake.status_code == 201
+        scan_id = intake.json()["scan_id"]
+        assert intake.json()["gate_decision"] == "BLOCKED"
+
+        ev_resp = client.get(f"/api/v1/scans/{scan_id}/evidence.json", headers=headers)
+        assert ev_resp.status_code == 200
+        assert ev_resp.json()["gate_decision"]["decision"] == "BLOCKED"
+
+        exc_resp = client.post(
+            f"/api/v1/scans/{scan_id}/exceptions",
+            headers=headers,
+            json={"check_id": "INFRA-WIN-001", "reason": "Non-admin dev laptop", "expires_days": 7},
+        )
+        assert exc_resp.status_code == 201
+        assert exc_resp.json()["gate_decision"]["decision"] == "PASS"

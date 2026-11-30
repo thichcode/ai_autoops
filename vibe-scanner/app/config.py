@@ -27,6 +27,8 @@ class Settings(BaseModel):
     TELEGRAM_CHAT_ID: str = ""
     SESSION_SECRET: str = ""
     SESSION_TTL_SECONDS: int = 604800
+    API_KEYS: str = ""
+    CORS_ORIGINS: str = ""
 
 
 @lru_cache(maxsize=1)
@@ -53,4 +55,6 @@ def get_settings() -> Settings:
         TELEGRAM_CHAT_ID=os.getenv("TELEGRAM_CHAT_ID", ""),
         SESSION_SECRET=os.getenv("SESSION_SECRET", ""),
         SESSION_TTL_SECONDS=int(os.getenv("SESSION_TTL_SECONDS", "604800")),
+        API_KEYS=os.getenv("API_KEYS", ""),
+        CORS_ORIGINS=os.getenv("CORS_ORIGINS", ""),
     )

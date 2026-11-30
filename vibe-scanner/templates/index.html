@@ -457,7 +457,8 @@
             <div class="step-badge"><span class="step-num-pill">01</span> Select Target &amp; Launch Audit</div>
             <div class="mode-switch">
               <button type="button" id="mode-git-btn" class="mode-btn active" onclick="switchMode('git')">Git Repository</button>
-              <button type="button" id="mode-infra-btn" class="mode-btn" onclick="switchMode('infra')">Linux / K8s / Windows Host</button>
+              <button type="button" id="mode-infra-btn" class="mode-btn" onclick="switchMode('infra')">Linux / K8s / Windows</button>
+              <button type="button" id="mode-web-btn" class="mode-btn" onclick="switchMode('web')">Web / TLS Probe</button>
             </div>
           </div>
 
@@ -472,11 +473,25 @@
                 <input id="client_name" type="text" placeholder="e.g. FinTech MVP" />
               </div>
               <div>
-                <label for="git_token">Git Token (Private)</label>
-                <input id="git_token" type="password" placeholder="ghp_... (optional)" />
+                <label for="scan_profile">Assurance Profile</label>
+                <select id="scan_profile">
+                  <option value="FAST">FAST (Internal)</option>
+                  <option value="STANDARD" selected>STANDARD (Prod)</option>
+                  <option value="STRICT">STRICT (Public / PII)</option>
+                </select>
               </div>
               <button id="submit-btn" class="btn-primary" type="submit">Run Audit Flow &rarr;</button>
             </form>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
+              <div>
+                <label for="git_token">Git Token (Private Repo, optional)</label>
+                <input id="git_token" type="password" placeholder="ghp_... (optional)" />
+              </div>
+              <div>
+                <label for="target_url">Live Domain URL (optional TLS/Header Probe)</label>
+                <input id="target_url" type="url" placeholder="https://app.example.com" />
+              </div>
+            </div>
             <div id="form-error" class="error-box" style="display:none;"></div>
           </div>
 
@@ -507,6 +522,29 @@
                 </div>
               </div>
             </div>
+          </div>
+
+          <div id="mode-web-panel" style="display:none;">
+            <form id="web-form" class="form-grid">
+              <div>
+                <label for="web_target_url">Public HTTPS URL *</label>
+                <input id="web_target_url" type="url" required placeholder="https://app.client.com" />
+              </div>
+              <div>
+                <label for="web_client_name">Client / Domain</label>
+                <input id="web_client_name" type="text" placeholder="e.g. Client Portal" />
+              </div>
+              <div>
+                <label for="web_profile">Assurance Profile</label>
+                <select id="web_profile">
+                  <option value="FAST">FAST</option>
+                  <option value="STANDARD" selected>STANDARD</option>
+                  <option value="STRICT">STRICT</option>
+                </select>
+              </div>
+              <button id="web-submit-btn" class="btn-primary" type="submit">Probe TLS &amp; Ports &rarr;</button>
+            </form>
+            <div id="web-error" class="error-box" style="display:none;"></div>
           </div>
         </section>
 
@@ -543,10 +581,34 @@
                 <div class="kpi med"><div class="num" id="kpi-med">0</div><div class="lbl">Medium</div></div>
               </div>
               <div class="actions" id="active-actions" style="display:none;">
-                <a id="link-html" class="btn-link primary" target="_blank">Open HTML Report</a>
-                <a id="link-pdf" class="btn-link" target="_blank">Download PDF</a>
+                <a id="link-html" class="btn-link primary" target="_blank">HTML Report</a>
+                <a id="link-pdf" class="btn-link" target="_blank">PDF</a>
+                <a id="link-json" class="btn-link" target="_blank">Evidence JSON</a>
               </div>
             </div>
+          </div>
+
+          <div id="mode-web-panel" style="display:none;">
+            <form id="web-form" class="form-grid">
+              <div>
+                <label for="web_target_url">Public HTTPS URL *</label>
+                <input id="web_target_url" type="url" required placeholder="https://app.client.com" />
+              </div>
+              <div>
+                <label for="web_client_name">Client / Domain</label>
+                <input id="web_client_name" type="text" placeholder="e.g. Client Portal" />
+              </div>
+              <div>
+                <label for="web_profile">Assurance Profile</label>
+                <select id="web_profile">
+                  <option value="FAST">FAST</option>
+                  <option value="STANDARD" selected>STANDARD</option>
+                  <option value="STRICT">STRICT</option>
+                </select>
+              </div>
+              <button id="web-submit-btn" class="btn-primary" type="submit">Probe TLS &amp; Ports &rarr;</button>
+            </form>
+            <div id="web-error" class="error-box" style="display:none;"></div>
           </div>
         </section>
 
@@ -707,11 +769,12 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
     }
 
     function switchMode(mode) {
-      const isGit = mode === "git";
-      document.getElementById("mode-git-panel").style.display = isGit ? "block" : "none";
-      document.getElementById("mode-infra-panel").style.display = isGit ? "none" : "block";
-      document.getElementById("mode-git-btn").classList.toggle("active", isGit);
-      document.getElementById("mode-infra-btn").classList.toggle("active", !isGit);
+      document.getElementById("mode-git-panel").style.display = mode === "git" ? "block" : "none";
+      document.getElementById("mode-infra-panel").style.display = mode === "infra" ? "block" : "none";
+      document.getElementById("mode-web-panel").style.display = mode === "web" ? "block" : "none";
+      document.getElementById("mode-git-btn").classList.toggle("active", mode === "git");
+      document.getElementById("mode-infra-btn").classList.toggle("active", mode === "infra");
+      document.getElementById("mode-web-btn").classList.toggle("active", mode === "web");
     }
 
     async function loadHealth() {
@@ -809,7 +872,16 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
 
       const stamp = document.getElementById("verdict-stamp");
       if (job.status === "completed") {
-        if (c > 0 || h > 0) {
+        const gd = job.gate_decision;
+        if (gd) {
+          if (gd.decision === "BLOCKED") {
+            stamp.className = "verdict-stamp block";
+            stamp.textContent = `BLOCKED (${gd.profile || "STANDARD"}) — ${gd.blockers.length} GATE(S)`;
+          } else {
+            stamp.className = "verdict-stamp pass";
+            stamp.textContent = `GATE PASS (${gd.profile || "STANDARD"})`;
+          }
+        } else if (c > 0 || h > 0) {
           stamp.className = "verdict-stamp block";
           stamp.textContent = `BLOCKED — ${c} CRITICAL / ${h} HIGH`;
         } else {
@@ -839,6 +911,7 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
       if (job.status === "completed") {
         document.getElementById("link-html").href = `/api/v1/scans/${encodeURIComponent(job.scan_id)}/report.html`;
         document.getElementById("link-pdf").href = `/api/v1/scans/${encodeURIComponent(job.scan_id)}/report.pdf`;
+        document.getElementById("link-json").href = `/api/v1/scans/${encodeURIComponent(job.scan_id)}/evidence.json`;
         actions.style.display = "flex";
       } else {
         actions.style.display = "none";
@@ -981,7 +1054,7 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
       }
     }
 
-    async function startScan(repoUrl, clientName, gitToken) {
+    async function startScan(repoUrl, clientName, gitToken, profile, targetUrl) {
       const btn = document.getElementById("submit-btn");
       const errBox = document.getElementById("form-error");
       errBox.style.display = "none";
@@ -992,6 +1065,8 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
           repo_url: repoUrl,
           client_name: clientName || null,
           git_token: gitToken || null,
+          profile: profile || "STANDARD",
+          target_url: targetUrl || null,
         };
         const res = await fetch("/api/v1/scans", {
           method: "POST",
@@ -1017,7 +1092,7 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
       switchMode("git");
       document.getElementById("repo_url").value = repoUrl;
       document.getElementById("client_name").value = clientName || "";
-      await startScan(repoUrl, clientName, null);
+      await startScan(repoUrl, clientName, null, document.getElementById("scan_profile").value, document.getElementById("target_url").value.trim());
     }
 
     document.getElementById("scan-form").addEventListener("submit", async (e) => {
@@ -1025,8 +1100,40 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
       await startScan(
         document.getElementById("repo_url").value.trim(),
         document.getElementById("client_name").value.trim(),
-        document.getElementById("git_token").value.trim()
+        document.getElementById("git_token").value.trim(),
+        document.getElementById("scan_profile").value,
+        document.getElementById("target_url").value.trim()
       );
+    });
+
+    document.getElementById("web-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("web-submit-btn");
+      const errBox = document.getElementById("web-error");
+      errBox.style.display = "none";
+      btn.disabled = true;
+      btn.textContent = "Probing...";
+      try {
+        const res = await fetch("/api/v1/web-audits", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            target_url: document.getElementById("web_target_url").value.trim(),
+            client_name: document.getElementById("web_client_name").value.trim() || null,
+            profile: document.getElementById("web_profile").value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Web probe failed");
+        await loadHistory();
+        await watchScan(data.scan_id);
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Probe TLS & Ports \u2192";
+      }
     });
 
     async function logout() {
