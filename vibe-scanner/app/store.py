@@ -35,6 +35,18 @@ class ScanStore:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS audit_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at REAL NOT NULL,
+                    actor TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    target_id TEXT NOT NULL,
+                    detail TEXT NOT NULL DEFAULT ''
+                )
+                """
+            )
             conn.commit()
 
     def create_job(self, job: ScanJob) -> None:
@@ -124,3 +136,31 @@ class ScanStore:
             if cur.rowcount != 1:
                 return False, None
             return True, row[0]
+
+    def record_audit_event(self, actor: str, action: str, target_id: str, detail: str = "") -> None:
+        """Append an immutable compliance audit event."""
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO audit_events (created_at, actor, action, target_id, detail) VALUES (?, ?, ?, ?, ?)",
+                (time.time(), actor, action, target_id, detail),
+            )
+            conn.commit()
+
+    def list_audit_events(self, limit: int = 100) -> list[dict]:
+        """Return most recent audit events."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, created_at, actor, action, target_id, detail FROM audit_events ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [
+            {
+                "id": r[0],
+                "created_at": r[1],
+                "actor": r[2],
+                "action": r[3],
+                "target_id": r[4],
+                "detail": r[5],
+            }
+            for r in rows
+        ]

@@ -170,6 +170,7 @@ async def run_scan_job(
 
         report_dir = settings.DATA_DIR / "reports" / scan_id
         report_dir.mkdir(parents=True, exist_ok=True)
+        await _generate_sbom(repo_dir, report_dir / "sbom.cdx.json", timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS)
         html = render_report_html(job)
         (report_dir / "report.html").write_text(html, encoding="utf-8")
         try:
@@ -221,3 +222,25 @@ async def send_webhook_callback(
             await client.post(clean_hook, content=body, headers=headers)
     except (UnsafeRepoURLError, Exception) as exc:  # noqa: BLE001
         job.warnings.append(f"Webhook delivery failed: {exc}")
+
+
+async def _generate_sbom(repo_dir: Path, output_path: Path, timeout: int = 120) -> None:
+    """Generate CycloneDX SBOM via Trivy FS (best-effort, non-blocking)."""
+    if not shutil.which("trivy"):
+        return
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "trivy",
+            "fs",
+            "--quiet",
+            "--format",
+            "cyclonedx",
+            "--output",
+            str(output_path),
+            str(repo_dir),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    except Exception:  # noqa: BLE001
+        return

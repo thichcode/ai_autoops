@@ -584,6 +584,7 @@
                 <a id="link-html" class="btn-link primary" target="_blank">HTML Report</a>
                 <a id="link-pdf" class="btn-link" target="_blank">PDF</a>
                 <a id="link-json" class="btn-link" target="_blank">Evidence JSON</a>
+                <a id="link-sbom" class="btn-link" target="_blank">SBOM</a>
               </div>
             </div>
           </div>
@@ -948,6 +949,9 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
         document.getElementById("link-html").href = `/api/v1/scans/${encodeURIComponent(job.scan_id)}/report.html`;
         document.getElementById("link-pdf").href = `/api/v1/scans/${encodeURIComponent(job.scan_id)}/report.pdf`;
         document.getElementById("link-json").href = `/api/v1/scans/${encodeURIComponent(job.scan_id)}/evidence.json`;
+        const sbomLink = document.getElementById("link-sbom");
+        sbomLink.href = `/api/v1/scans/${encodeURIComponent(job.scan_id)}/sbom.json`;
+        sbomLink.style.display = isInfra ? "none" : "block";
         actions.style.display = "flex";
       } else {
         actions.style.display = "none";

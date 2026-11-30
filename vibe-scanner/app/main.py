@@ -291,6 +291,7 @@ def create_app(
             status=ScanStatus.QUEUED,
         )
         store.create_job(job)
+        store.record_audit_event(_client_ip(request), "scan.created", scan_id, f"{clean_url} ({req.profile.value})")
         background_tasks.add_task(_guarded_scan, scan_id, clean_url, req.git_token)
         return {"scan_id": scan_id, "status": job.status.value}
 
@@ -330,6 +331,7 @@ def create_app(
         token = secrets.token_urlsafe(24)
         client_name = (payload.client_name or "").strip() or None if payload else None
         store.create_infra_token(token, client_name=client_name, ttl_seconds=1800)
+        store.record_audit_event(_client_ip(request), "infra_token.issued", token[:8], client_name or "")
         base_url = _public_base_url(request)
         cmd = f"curl -sSL {base_url}/scripts/infra-audit.sh | bash -s -- --token {token}"
         win_cmd = f"$env:VIBE_AUDIT_TOKEN='{token}'; irm {base_url}/scripts/infra-audit.ps1 | iex"
@@ -452,6 +454,7 @@ def create_app(
             job.warnings.append(f"PDF export unavailable: {exc}")
 
         store.create_job(job)
+        store.record_audit_event(payload.evidence.hostname, "infra_audit.submitted", scan_id, gate_decision.decision)
         return {
             "scan_id": scan_id,
             "status": job.status.value,
@@ -496,7 +499,20 @@ def create_app(
         job.exceptions.append(exc)
         job.gate_decision = evaluate_gate(job.control_results, profile=job.profile, exceptions=job.exceptions)
         store.update_job(job)
+        store.record_audit_event(exc.approved_by, "exception.created", scan_id, f"{exc.check_id}: {exc.reason}")
         return {"exception": exc.model_dump(), "gate_decision": job.gate_decision.model_dump()}
+
+    @application.get("/api/v1/scans/{scan_id}/sbom.json")
+    def get_scan_sbom(scan_id: str) -> FileResponse:
+        clean_id = _validate_scan_id(scan_id)
+        sbom_file = cfg.DATA_DIR / "reports" / clean_id / "sbom.cdx.json"
+        if not sbom_file.is_file():
+            raise HTTPException(status_code=404, detail="SBOM not available for this scan")
+        return FileResponse(path=sbom_file, media_type="application/json", filename=f"vibe-sbom-{clean_id}.cdx.json")
+
+    @application.get("/api/v1/audit-events")
+    def list_audit_events(limit: int = 100) -> list[dict]:
+        return store.list_audit_events(limit=min(max(limit, 1), 500))
 
     @application.post("/api/v1/web-audits", status_code=201)
     async def run_web_audit(payload: WebAuditRequest) -> dict:
@@ -555,6 +571,7 @@ def create_app(
         except Exception as exc:  # noqa: BLE001
             job.warnings.append(f"PDF export unavailable: {exc}")
         store.create_job(job)
+        store.record_audit_event(clean_url, "web_audit.executed", scan_id, gate_decision.decision)
         return {
             "scan_id": scan_id,
             "status": job.status.value,

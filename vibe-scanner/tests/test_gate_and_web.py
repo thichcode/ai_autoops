@@ -109,6 +109,12 @@ def test_bearer_api_key_cors_evidence_and_exceptions(tmp_path: Path, monkeypatch
         assert exc_resp.status_code == 201
         assert exc_resp.json()["gate_decision"]["decision"] == "PASS"
 
+        # Audit events trail recorded token, intake, and exception
+        events = client.get("/api/v1/audit-events", headers=headers).json()
+        actions = {e["action"] for e in events}
+        assert {"infra_token.issued", "infra_audit.submitted", "exception.created"}.issubset(actions)
+        assert client.get(f"/api/v1/scans/{scan_id}/sbom.json", headers=headers).status_code == 404
+
         # Hardening kit & CIS script downloads are public
         for fname in ("auto-harden.sh", "cis-os.sh", "cis-docker.sh", "cis-windows.ps1", "cis-k8s-policy.yaml", "cis-check.sh", "cis-rules.json"):
             r_cis = client.get(f"/scripts/cis/{fname}")
