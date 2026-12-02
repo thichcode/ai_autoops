@@ -13,6 +13,7 @@ from app.models import Finding, Severity
 
 _BASELINE_NUCLEI_TAGS = "misconfig,exposure,headers,ssl,tech"
 _ACTIVE_NUCLEI_TAGS = "cve,misconfig,exposure,xss,sqli,lfi,ssrf"
+_ZAP_DOCKER_IMAGE = "ghcr.io/zaproxy/zaproxy:stable"
 
 DastRunner = Callable[[list[str], int], Awaitable[tuple[int, str, str]]]
 
@@ -36,24 +37,6 @@ async def _default_runner(cmd: list[str], timeout: int) -> tuple[int, str, str]:
     )
 
 
-def _select_dast_tool(preference: str) -> tuple[str, str] | None:
-    pref = preference.strip().lower()
-    if pref == "nuclei":
-        bin_path = shutil.which("nuclei")
-        return ("nuclei", bin_path) if bin_path else None
-    if pref == "zap":
-        bin_path = shutil.which("zap-baseline.py")
-        return ("zap", bin_path) if bin_path else None
-    # auto: prefer nuclei, fallback to zap-baseline.py
-    nuclei_bin = shutil.which("nuclei")
-    if nuclei_bin:
-        return ("nuclei", nuclei_bin)
-    zap_bin = shutil.which("zap-baseline.py")
-    if zap_bin:
-        return ("zap", zap_bin)
-    return None
-
-
 def _map_severity(raw: str) -> Severity:
     low = raw.strip().lower()
     if low == "critical":
@@ -72,6 +55,8 @@ def _parse_nuclei_jsonl(stdout: str, target_url: str) -> list[Finding]:
         try:
             item = json.loads(line)
         except json.JSONDecodeError:
+            continue
+        if not isinstance(item, dict):
             continue
         info = item.get("info") or {}
         sev = _map_severity(str(info.get("severity", "medium")))
@@ -98,17 +83,27 @@ def _parse_zap_json(json_path: Path, target_url: str) -> list[Finding]:
         data = json.loads(json_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return []
+    if not isinstance(data, dict):
+        return []
 
     findings: list[Finding] = []
     for site in data.get("site", []) or []:
+        if not isinstance(site, dict):
+            continue
         for alert in site.get("alerts", []) or []:
-            risk = int(alert.get("riskcode", 1) or 1)
+            if not isinstance(alert, dict):
+                continue
+            try:
+                risk = int(alert.get("riskcode", 1) or 1)
+            except (TypeError, ValueError):
+                risk = 1
             if risk < 2:
                 continue  # ignore informational/low noise in baseline
             sev = Severity.CRITICAL if risk >= 4 else (Severity.HIGH if risk == 3 else Severity.MEDIUM)
             name = str(alert.get("alert") or alert.get("name") or "ZAP Alert")
             instances = alert.get("instances") or []
-            uri = str(instances[0].get("uri")) if instances and isinstance(instances[0], dict) else target_url
+            first_inst = instances[0] if instances and isinstance(instances[0], dict) else {}
+            uri = str(first_inst.get("uri") or target_url)
             solution = str(alert.get("solution") or "Remediate the reported OWASP ZAP alert.")
             findings.append(
                 Finding(
@@ -123,6 +118,90 @@ def _parse_zap_json(json_path: Path, target_url: str) -> list[Finding]:
     return findings
 
 
+async def _run_nuclei(
+    nuclei_bin: str,
+    clean_url: str,
+    active_mode: bool,
+    timeout: int,
+    exec_fn: DastRunner,
+) -> tuple[list[Finding], list[str]]:
+    tags = _ACTIVE_NUCLEI_TAGS if active_mode else _BASELINE_NUCLEI_TAGS
+    cmd = [
+        nuclei_bin,
+        "-u",
+        clean_url,
+        "-jsonl",
+        "-silent",
+        "-severity",
+        "medium,high,critical",
+        "-tags",
+        tags,
+        "-ni",
+    ]
+    try:
+        rc, stdout, stderr = await exec_fn(cmd, timeout)
+        if rc not in (0, 1) and not stdout.strip():
+            return [], [f"DAST nuclei error (rc={rc}): {stderr.strip()[:200]}"]
+        return _parse_nuclei_jsonl(stdout, clean_url), []
+    except asyncio.TimeoutError:
+        return [], [f"DAST nuclei timed out after {timeout}s"]
+    except Exception as exc:  # noqa: BLE001
+        return [], [f"DAST nuclei error: {exc}"]
+
+
+async def _run_zap(
+    zap_bin: str | None,
+    docker_bin: str | None,
+    clean_url: str,
+    active_mode: bool,
+    timeout: int,
+    exec_fn: DastRunner,
+) -> tuple[list[Finding], list[str]]:
+    warnings: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="vibe-zap-") as tmp_dir:
+        report_json = Path(tmp_dir) / "zap-report.json"
+        if zap_bin:
+            zap_exec = zap_bin
+            if active_mode:
+                full_bin = shutil.which("zap-full-scan.py")
+                if full_bin:
+                    zap_exec = full_bin
+                else:
+                    warnings.append("DAST zap active mode unavailable: zap-full-scan.py not found; using zap-baseline.py")
+            cmd = [zap_exec, "-t", clean_url, "-J", str(report_json), "-I"]
+        elif docker_bin:
+            zap_script = "zap-full-scan.py" if active_mode else "zap-baseline.py"
+            cmd = [
+                docker_bin,
+                "run",
+                "--rm",
+                "-v",
+                f"{tmp_dir}:/zap/wrk",
+                _ZAP_DOCKER_IMAGE,
+                zap_script,
+                "-t",
+                clean_url,
+                "-J",
+                "zap-report.json",
+                "-I",
+            ]
+        else:
+            return [], ["DAST skipped: no supported DAST binary (nuclei/zap) found in PATH"]
+
+        try:
+            rc, _, stderr = await exec_fn(cmd, timeout)
+            if rc not in (0, 1, 2) and not report_json.exists():
+                warnings.append(f"DAST zap error (rc={rc}): {stderr.strip()[:200]}")
+                return [], warnings
+            return _parse_zap_json(report_json, clean_url), warnings
+        except asyncio.TimeoutError:
+            warnings.append(f"DAST zap timed out after {timeout}s")
+            return [], warnings
+        except Exception as exc:  # noqa: BLE001
+            warnings.append(f"DAST zap error: {exc}")
+            return [], warnings
+
+
 async def scan_dast(
     target_url: str | None,
     settings: Settings,
@@ -131,7 +210,7 @@ async def scan_dast(
     enable_dast: bool | None = None,
     dast_tool: str | None = None,
 ) -> tuple[list[Finding], list[str]]:
-    """Run automated DAST (Nuclei or OWASP ZAP) in safe baseline mode by default."""
+    """Run automated DAST (Nuclei, OWASP ZAP, or both sequentially) in safe baseline mode by default."""
     dast_enabled = settings.ENABLE_DAST_SCAN if enable_dast is None else enable_dast
     if not dast_enabled or not target_url or not target_url.strip():
         return [], []
@@ -141,11 +220,12 @@ async def scan_dast(
     except UnsafeRepoURLError as exc:
         return [], [f"DAST skipped: {exc}"]
 
-    selected = _select_dast_tool(dast_tool or settings.DAST_TOOL)
-    if selected is None:
-        return [], ["DAST skipped: no supported DAST binary (nuclei/zap) found in PATH"]
+    pref = (dast_tool or settings.DAST_TOOL).strip().lower()
+    nuclei_bin = shutil.which("nuclei")
+    zap_bin = shutil.which("zap-baseline.py")
+    docker_bin = shutil.which("docker")
+    zap_available = bool(zap_bin or docker_bin)
 
-    tool_kind, tool_bin = selected
     warnings: list[str] = []
     hostname = (urlparse(clean_url).hostname or "").lower()
     allowlist = {h.strip().lower() for h in settings.DAST_ALLOWLIST_HOSTS.split(",") if h.strip()}
@@ -160,46 +240,41 @@ async def scan_dast(
     exec_fn = runner or _default_runner
     timeout = settings.DAST_TIMEOUT_SECONDS
 
-    try:
-        if tool_kind == "nuclei":
-            tags = _ACTIVE_NUCLEI_TAGS if active_mode else _BASELINE_NUCLEI_TAGS
-            cmd = [
-                tool_bin,
-                "-u",
-                clean_url,
-                "-jsonl",
-                "-silent",
-                "-severity",
-                "medium,high,critical",
-                "-tags",
-                tags,
-                "-ni",
-            ]
-            rc, stdout, stderr = await exec_fn(cmd, timeout)
-            if rc not in (0, 1) and not stdout.strip():
-                warnings.append(f"DAST nuclei error (rc={rc}): {stderr.strip()[:200]}")
-                return [], warnings
-            return _parse_nuclei_jsonl(stdout, clean_url), warnings
+    if pref == "both":
+        if not nuclei_bin and not zap_available:
+            return [], ["DAST skipped: no supported DAST binary (nuclei/zap) found in PATH"]
+        all_findings: list[Finding] = []
+        if nuclei_bin:
+            nf, nw = await _run_nuclei(nuclei_bin, clean_url, active_mode, timeout, exec_fn)
+            all_findings.extend(nf)
+            warnings.extend(nw)
+        else:
+            warnings.append("DAST nuclei skipped: nuclei binary not found in PATH")
+        if zap_available:
+            zf, zw = await _run_zap(zap_bin, docker_bin, clean_url, active_mode, timeout, exec_fn)
+            all_findings.extend(zf)
+            warnings.extend(zw)
+        else:
+            warnings.append("DAST zap skipped: neither zap-baseline.py nor docker found in PATH")
+        return all_findings, warnings
 
-        # ZAP baseline or full scan
-        with tempfile.TemporaryDirectory(prefix="vibe-zap-") as tmp_dir:
-            report_json = Path(tmp_dir) / "zap-report.json"
-            zap_exec = tool_bin
-            if active_mode:
-                full_bin = shutil.which("zap-full-scan.py")
-                if full_bin:
-                    zap_exec = full_bin
-                else:
-                    warnings.append("DAST zap active mode unavailable: zap-full-scan.py not found; using zap-baseline.py")
-            cmd = [zap_exec, "-t", clean_url, "-J", str(report_json), "-I"]
-            rc, _, stderr = await exec_fn(cmd, timeout)
-            if rc not in (0, 1, 2) and not report_json.exists():
-                warnings.append(f"DAST zap error (rc={rc}): {stderr.strip()[:200]}")
-                return [], warnings
-            return _parse_zap_json(report_json, clean_url), warnings
-    except asyncio.TimeoutError:
-        warnings.append(f"DAST {tool_kind} timed out after {timeout}s")
-        return [], warnings
-    except Exception as exc:  # noqa: BLE001
-        warnings.append(f"DAST {tool_kind} error: {exc}")
-        return [], warnings
+    if pref == "nuclei":
+        if not nuclei_bin:
+            return [], ["DAST skipped: no supported DAST binary (nuclei/zap) found in PATH"]
+        nf, nw = await _run_nuclei(nuclei_bin, clean_url, active_mode, timeout, exec_fn)
+        return nf, [*warnings, *nw]
+
+    if pref == "zap":
+        if not zap_available:
+            return [], ["DAST skipped: no supported DAST binary (nuclei/zap) found in PATH"]
+        zf, zw = await _run_zap(zap_bin, docker_bin, clean_url, active_mode, timeout, exec_fn)
+        return zf, [*warnings, *zw]
+
+    # auto: prefer nuclei, fallback to zap
+    if nuclei_bin:
+        nf, nw = await _run_nuclei(nuclei_bin, clean_url, active_mode, timeout, exec_fn)
+        return nf, [*warnings, *nw]
+    if zap_available:
+        zf, zw = await _run_zap(zap_bin, docker_bin, clean_url, active_mode, timeout, exec_fn)
+        return zf, [*warnings, *zw]
+    return [], ["DAST skipped: no supported DAST binary (nuclei/zap) found in PATH"]

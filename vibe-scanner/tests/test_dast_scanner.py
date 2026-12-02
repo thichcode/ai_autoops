@@ -229,3 +229,68 @@ async def test_dast_request_override_runs_when_server_default_disabled(monkeypat
     )
     assert findings == []
     assert warnings == []
+
+
+@pytest.mark.asyncio
+async def test_dast_both_runs_nuclei_then_zap_sequentially(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.scanners.dast_scanner.validate_repo_url", lambda u: u)
+    monkeypatch.setattr(
+        "app.scanners.dast_scanner.shutil.which",
+        lambda name: f"/usr/bin/{name}" if name in {"nuclei", "zap-baseline.py"} else None,
+    )
+    order: list[str] = []
+
+    async def _fake_runner(cmd: list[str], timeout: int) -> tuple[int, str, str]:
+        if "nuclei" in cmd[0]:
+            order.append("nuclei")
+            line = json.dumps({"template-id": "t1", "matched-at": "https://example.com", "info": {"name": "N1", "severity": "high"}})
+            return 0, f"{line}\n", ""
+        order.append("zap")
+        j_idx = cmd.index("-J")
+        Path(cmd[j_idx + 1]).write_text(
+            json.dumps({"site": [{"alerts": [{"alert": "Z1", "riskcode": "2", "instances": [{"uri": "https://example.com"}]}]}]}),
+            encoding="utf-8",
+        )
+        return 2, "", ""
+
+    findings, warnings = await scan_dast(
+        "https://example.com",
+        Settings(ENABLE_DAST_SCAN=True, DAST_TOOL="both"),
+        runner=_fake_runner,
+    )
+    assert order == ["nuclei", "zap"]
+    assert warnings == []
+    assert len(findings) == 2
+    assert any("Nuclei" in f.title for f in findings)
+    assert any("ZAP" in f.title for f in findings)
+
+
+@pytest.mark.asyncio
+async def test_dast_zap_uses_docker_fallback_when_cli_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.scanners.dast_scanner.validate_repo_url", lambda u: u)
+    monkeypatch.setattr(
+        "app.scanners.dast_scanner.shutil.which",
+        lambda name: "/usr/bin/docker" if name == "docker" else None,
+    )
+    recorded: list[list[str]] = []
+
+    async def _fake_runner(cmd: list[str], timeout: int) -> tuple[int, str, str]:
+        recorded.append(cmd)
+        v_idx = cmd.index("-v")
+        host_dir = Path(cmd[v_idx + 1].rsplit(":", 1)[0])
+        (host_dir / "zap-report.json").write_text(
+            json.dumps({"site": [{"alerts": [{"alert": "ZAP Docker", "riskcode": "3", "instances": [{"uri": "https://example.com"}]}]}]}),
+            encoding="utf-8",
+        )
+        return 2, "", ""
+
+    findings, warnings = await scan_dast(
+        "https://example.com",
+        Settings(ENABLE_DAST_SCAN=True, DAST_TOOL="zap"),
+        runner=_fake_runner,
+    )
+    assert warnings == []
+    assert len(findings) == 1
+    assert "ZAP Docker" in findings[0].title
+    assert recorded[0][0] == "/usr/bin/docker"
+    assert "ghcr.io/zaproxy/zaproxy:stable" in recorded[0]

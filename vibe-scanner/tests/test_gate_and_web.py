@@ -492,3 +492,4 @@ async def test_web_audits_endpoint_accepts_enable_dast_override_and_ui_has_toggl
     assert 'id="web_enable_dast"' in index_html
     assert 'id="web_dast_tool"' in index_html
     assert 'id="enable_dast"' in index_html
+    assert 'value="both"' in index_html

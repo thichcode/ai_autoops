@@ -497,10 +497,11 @@
                 <input id="enable_dast" type="checkbox" style="width:auto;" />
                 Run Automated DAST (Passive/Baseline)
               </label>
-              <select id="dast_tool" style="width:auto;min-width:160px;">
+              <select id="dast_tool" style="width:auto;min-width:190px;">
                 <option value="auto" selected>DAST Tool: Auto</option>
                 <option value="nuclei">Nuclei</option>
                 <option value="zap">OWASP ZAP</option>
+                <option value="both">Both (Nuclei + OWASP ZAP)</option>
               </select>
             </div>
             <div id="form-error" class="error-box" style="display:none;"></div>
@@ -564,6 +565,7 @@
                     <option value="auto" selected>Auto (Nuclei/ZAP)</option>
                     <option value="nuclei">Nuclei</option>
                     <option value="zap">OWASP ZAP</option>
+                    <option value="both">Both (Nuclei + OWASP ZAP)</option>
                   </select>
                 </div>
               </div>
@@ -664,6 +666,7 @@
                     <option value="auto" selected>Auto (Nuclei/ZAP)</option>
                     <option value="nuclei">Nuclei</option>
                     <option value="zap">OWASP ZAP</option>
+                    <option value="both">Both (Nuclei + OWASP ZAP)</option>
                   </select>
                 </div>
               </div>
