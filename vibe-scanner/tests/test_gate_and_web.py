@@ -45,12 +45,109 @@ def test_gate_6_states_strict_profile_and_exceptions() -> None:
 async def test_probe_web_target_detects_missing_headers(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("app.scanners.web_probe.validate_repo_url", lambda url: url)
     transport = httpx.MockTransport(lambda req: httpx.Response(200, text="ok", headers={}))
-    findings, warnings = await probe_web_target("http://example.com", http_transport=transport)
+    findings, warnings, posture = await probe_web_target("http://example.com", http_transport=transport)
     assert warnings == []
+    assert posture is not None
+    assert posture.grade == "F"
     titles = [f.title for f in findings]
     assert any("does not enforce HTTPS" in t for t in titles)
     assert any("HSTS" in t for t in titles)
     assert any("Content-Security-Policy" in t for t in titles)
+
+
+@pytest.mark.asyncio
+async def test_bitsight_headers_grade_a_with_csp_frame_ancestors(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.scanners.web_probe.validate_repo_url", lambda url: url)
+    monkeypatch.setattr("app.scanners.web_probe._check_tls_sync", lambda h, p, t: ("TLSv1.3", 120))
+
+    def _handler(req: httpx.Request) -> httpx.Response:
+        if req.url.scheme == "http":
+            return httpx.Response(301, headers={"Location": "https://example.com/"})
+        if req.url.path != "/":
+            return httpx.Response(404, text="not found")
+        return httpx.Response(
+            200,
+            text="ok",
+            headers={
+                "Strict-Transport-Security": "max-age=31536000; includeSubDomains; preload",
+                "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'",
+                "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "strict-origin-when-cross-origin",
+                "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+                "Cross-Origin-Opener-Policy": "same-origin",
+                "Cross-Origin-Resource-Policy": "same-origin",
+            },
+        )
+
+    transport = httpx.MockTransport(_handler)
+    findings, warnings, posture = await probe_web_target("https://example.com", http_transport=transport)
+    assert warnings == []
+    assert posture is not None
+    assert posture.grade == "A"
+    assert posture.score == 100
+    assert [f for f in findings if f.layer == "web-headers"] == []
+
+
+@pytest.mark.asyncio
+async def test_bitsight_headers_weak_hsts_csp_cookies_cors_and_server_leak(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.scanners.web_probe.validate_repo_url", lambda url: url)
+    monkeypatch.setattr("app.scanners.web_probe._check_tls_sync", lambda h, p, t: ("TLSv1.3", 120))
+
+    def _handler(req: httpx.Request) -> httpx.Response:
+        if req.url.scheme == "http":
+            return httpx.Response(200, text="insecure http")
+        if req.url.path != "/":
+            return httpx.Response(404, text="not found")
+        return httpx.Response(
+            200,
+            text="ok",
+            headers=[
+                ("Strict-Transport-Security", "max-age=60"),
+                ("Content-Security-Policy", "default-src * 'unsafe-inline' 'unsafe-eval'"),
+                ("Server", "nginx/1.22.1"),
+                ("Set-Cookie", "session=abc; Path=/"),
+                ("Set-Cookie", "prefs=1; Path=/; HttpOnly; SameSite=Lax"),
+                ("Access-Control-Allow-Origin", "*"),
+                ("Access-Control-Allow-Credentials", "true"),
+            ],
+        )
+
+    transport = httpx.MockTransport(_handler)
+    findings, _, posture = await probe_web_target("https://example.com", http_transport=transport)
+    assert posture is not None
+    assert posture.grade in {"D", "F"}
+    hdr_titles = [f.title for f in findings if f.layer == "web-headers"]
+    web_titles = [f.title for f in findings if f.layer == "web"]
+    assert any("HSTS" in t for t in hdr_titles)
+    assert any("Content-Security-Policy" in t for t in hdr_titles)
+    assert any("Server" in t or "disclosure" in t.lower() for t in hdr_titles)
+    assert any("Cookie" in t for t in web_titles)
+    assert any("CORS" in t for t in web_titles)
+    assert any("redirect" in t.lower() for t in web_titles)
+
+
+@pytest.mark.asyncio
+async def test_safe_exposed_paths_distinguishes_real_leak_from_spa_html(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.scanners.web_probe.validate_repo_url", lambda url: url)
+    monkeypatch.setattr("app.scanners.web_probe._check_tls_sync", lambda h, p, t: ("TLSv1.3", 120))
+
+    def _spa_handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="<!doctype html><html><body>SPA</body></html>")
+
+    f_spa, _, _ = await probe_web_target("https://spa.example.com", http_transport=httpx.MockTransport(_spa_handler))
+    assert not any(f.severity.value == "critical" and "Exposed" in f.title for f in f_spa)
+
+    def _leak_handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/.env":
+            return httpx.Response(200, text="DB_PASSWORD=supersecret\nAPP_KEY=12345\n")
+        if req.url.path == "/.git/HEAD":
+            return httpx.Response(200, text="ref: refs/heads/main\n")
+        return httpx.Response(404, text="not found")
+
+    f_leak, _, _ = await probe_web_target("https://leak.example.com", http_transport=httpx.MockTransport(_leak_handler))
+    crit_titles = [f.title for f in f_leak if f.severity.value == "critical"]
+    assert any(".env" in t for t in crit_titles)
+    assert any(".git/HEAD" in t for t in crit_titles)
 
 
 def test_bearer_api_key_cors_evidence_and_exceptions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
