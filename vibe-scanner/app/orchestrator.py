@@ -13,6 +13,7 @@ from app.models import Finding, ScanJob, ScanStatus, Severity, ToolStatus
 from app.report import render_report_html, render_report_pdf
 from app.scanners.baas_probe import probe_baas
 from app.scanners.container import scan_container
+from app.scanners.dast_scanner import scan_dast
 from app.scanners.sast_deps import scan_sast_and_deps
 from app.scanners.secrets import scan_secrets
 from app.scanners.sonar import scan_sonar
@@ -60,6 +61,8 @@ def _build_tool_statuses(
     sonar_f = [f for f in findings if f.layer == "sonar"]
     ctr_f = [f for f in findings if f.layer == "container"]
     web_f = [f for f in findings if f.layer == "web"]
+    hdr_f = [f for f in findings if f.layer == "web-headers"]
+    dast_f = [f for f in findings if f.layer == "dast"]
 
     sonar_gate_hits = sum(1 for f in sonar_f if f.severity == Severity.CRITICAL or "Hotspot" in f.title)
 
@@ -102,6 +105,30 @@ def _build_tool_statuses(
             fail_if=any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in web_f),
             skipped_reason="" if (target_url and target_url.strip()) else "No target_url provided",
         ),
+        _gate_status(
+            "BitSight Web Headers",
+            ("web http probe", "web probe skipped"),
+            hdr_f,
+            fail_if=len(hdr_f) > 0,
+            skipped_reason="" if (target_url and target_url.strip()) else "No target_url provided",
+            pass_note="BitSight HTTP Security Headers & Posture",
+        ),
+        _gate_status(
+            "Automated DAST (ZAP / Nuclei)",
+            ("dast nuclei error", "dast zap error", "dast nuclei timed out", "dast zap timed out"),
+            dast_f,
+            fail_if=any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in dast_f),
+            skipped_reason=(
+                "ENABLE_DAST_SCAN is false"
+                if not settings.ENABLE_DAST_SCAN
+                else (
+                    "No target_url provided"
+                    if not (target_url and target_url.strip())
+                    else (_warn_for(("dast skipped:",)) or "")
+                )
+            ),
+            pass_note="Baseline passive DAST by default",
+        ),
     ]
 
 
@@ -133,7 +160,7 @@ async def run_scan_job(
         job.stage = "scanning"
         store.update_job(job)
 
-        (sec_f, sec_w), (sast_f, sast_w), (baas_f, baas_w), (sonar_f, sonar_w), (ctr_f, ctr_w), (web_f, web_w) = await asyncio.gather(
+        (sec_f, sec_w), (sast_f, sast_w), (baas_f, baas_w), (sonar_f, sonar_w), (ctr_f, ctr_w), (web_f, web_w, web_posture), (dast_f, dast_w) = await asyncio.gather(
             scan_secrets(repo_dir, timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS),
             scan_sast_and_deps(repo_dir, timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS),
             probe_baas(repo_dir),
@@ -151,9 +178,11 @@ async def run_scan_job(
                 timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS,
             ),
             probe_web_target(job.target_url),
+            scan_dast(job.target_url, settings),
         )
-        job.findings = [*sec_f, *sast_f, *baas_f, *sonar_f, *ctr_f, *web_f]
-        job.warnings.extend([*sec_w, *sast_w, *baas_w, *sonar_w, *ctr_w, *web_w])
+        job.findings = [*sec_f, *sast_f, *baas_f, *sonar_f, *ctr_f, *web_f, *dast_f]
+        job.warnings.extend([*sec_w, *sast_w, *baas_w, *sonar_w, *ctr_w, *web_w, *dast_w])
+        job.web_posture = web_posture
         job.tool_statuses = _build_tool_statuses(job.findings, job.warnings, settings, target_url=job.target_url)
         job.control_results = build_control_results(job.tool_statuses, job.findings, profile=job.profile)
         job.gate_decision = evaluate_gate(job.control_results, profile=job.profile, exceptions=job.exceptions)

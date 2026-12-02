@@ -308,3 +308,56 @@ def test_web_posture_models_and_dast_settings_defaults() -> None:
     assert s.DAST_ALLOWLIST_HOSTS == ""
     assert s.DAST_TOOL == "auto"
     assert s.DAST_TIMEOUT_SECONDS == 300
+
+
+def test_gate_bitsight_header_fail_does_not_block_standard_profile() -> None:
+    statuses = [
+        ToolStatus(name="BitSight Web Headers", status="fail", findings_count=3),
+        ToolStatus(name="Web / TLS & Public Ports", status="pass", findings_count=0),
+    ]
+    ctrls = build_control_results(statuses, [], profile=WorkloadProfile.STANDARD)
+    by_id = {c.check_id: c for c in ctrls}
+    assert by_id["WEB-HDR-001"].status == ControlStatus.FAIL
+    assert by_id["WEB-HDR-001"].blocking is False
+    gate = evaluate_gate(ctrls, profile=WorkloadProfile.STANDARD)
+    assert gate.decision == "PASS"
+
+
+def test_gate_dast_fail_blocks_standard_profile() -> None:
+    statuses = [
+        ToolStatus(name="Automated DAST (ZAP / Nuclei)", status="fail", findings_count=1),
+    ]
+    ctrls = build_control_results(statuses, [], profile=WorkloadProfile.STANDARD)
+    by_id = {c.check_id: c for c in ctrls}
+    assert by_id["WEB-DAST-001"].status == ControlStatus.FAIL
+    assert by_id["WEB-DAST-001"].blocking is True
+    gate = evaluate_gate(ctrls, profile=WorkloadProfile.STANDARD)
+    assert gate.decision == "BLOCKED"
+    assert "WEB-DAST-001:FAIL" in gate.blockers
+
+
+def test_report_renders_web_posture_grade_and_dast() -> None:
+    from app.models import HeaderCheckResult, ScanJob, WebPostureSummary
+    from app.report import render_report_html
+
+    job = ScanJob(
+        scan_id="s-web-1",
+        repo_url="https://github.com/org/repo",
+        target_url="https://example.com",
+        web_posture=WebPostureSummary(
+            target_url="https://example.com",
+            score=85,
+            grade="B",
+            https_enforced=True,
+            headers_passed=6,
+            headers_total=8,
+            header_checks=[
+                HeaderCheckResult(header="Strict-Transport-Security", status="pass", observed="max-age=31536000", weight=20),
+                HeaderCheckResult(header="Permissions-Policy", status="fail", observed="(missing)", recommendation="Set Permissions-Policy", weight=10, deduction=10),
+            ],
+        ),
+    )
+    html = render_report_html(job)
+    assert "BitSight" in html
+    assert "85/100" in html
+    assert "Permissions-Policy" in html

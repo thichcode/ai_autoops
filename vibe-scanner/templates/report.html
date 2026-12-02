@@ -65,6 +65,31 @@
   </table>
   {% endif %}
 
+  {% if job.web_posture %}
+  <h2>BitSight Web Security Header Audit</h2>
+  <div class="meta">
+    <strong>Target:</strong> {{ job.web_posture.target_url }} |
+    <strong>Grade:</strong> <span class="badge {% if job.web_posture.grade in ['A', 'B'] %}status-pass{% else %}status-fail{% endif %}">{{ job.web_posture.grade }}</span> |
+    <strong>Score:</strong> {{ job.web_posture.score }}/100 |
+    <strong>Headers Passed:</strong> {{ job.web_posture.headers_passed }}/{{ job.web_posture.headers_total }}
+  </div>
+  <table>
+    <thead>
+      <tr><th>Header</th><th>Status</th><th>Observed</th><th>Recommendation</th></tr>
+    </thead>
+    <tbody>
+      {% for hc in job.web_posture.header_checks %}
+      <tr>
+        <td><code>{{ hc.header }}</code></td>
+        <td><span class="badge status-{{ hc.status }}">{{ hc.status }}</span></td>
+        <td><code>{{ hc.observed }}</code></td>
+        <td>{{ hc.recommendation }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
   <h2>3. Technical Findings ({{ job.findings | length }})</h2>
   <table>
     <thead>

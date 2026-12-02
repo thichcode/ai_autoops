@@ -25,6 +25,8 @@ _CHECK_CATALOG: dict[str, tuple[str, Severity, bool]] = {
     "SonarQube (Code Quality)": ("SRC-SONAR-001", Severity.HIGH, True),
     "Container / Dockerfile Scan": ("SRC-IAC-001", Severity.HIGH, True),
     "Web / TLS & Public Ports": ("WEB-TLS-001", Severity.HIGH, True),
+    "BitSight Web Headers": ("WEB-HDR-001", Severity.MEDIUM, False),
+    "Automated DAST (ZAP / Nuclei)": ("WEB-DAST-001", Severity.HIGH, True),
     "CIS OS & SSH Hardening": ("INFRA-LINUX-001", Severity.HIGH, True),
     "CIS Windows Host Hardening": ("INFRA-WIN-001", Severity.HIGH, True),
     "Docker Runtime Hardening": ("INFRA-DOCKER-001", Severity.HIGH, True),
