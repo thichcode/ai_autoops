@@ -361,3 +361,97 @@ def test_report_renders_web_posture_grade_and_dast() -> None:
     assert "BitSight" in html
     assert "85/100" in html
     assert "Permissions-Policy" in html
+    assert ".status-warn" in html
+
+
+@pytest.mark.asyncio
+async def test_web_audits_endpoint_returns_web_posture_and_statuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.models import HeaderCheckResult, WebPostureSummary
+
+    monkeypatch.setattr("app.main.validate_repo_url", lambda url: url)
+
+    async def _fake_probe(url: str):
+        return (
+            [],
+            [],
+            WebPostureSummary(
+                target_url=url,
+                score=100,
+                grade="A",
+                https_enforced=True,
+                headers_passed=1,
+                headers_total=1,
+                header_checks=[HeaderCheckResult(header="Strict-Transport-Security", status="pass")],
+            ),
+        )
+
+    monkeypatch.setattr("app.main.probe_web_target", _fake_probe)
+    settings = Settings(DATA_DIR=tmp_path / "data", TEMP_SCAN_DIR=tmp_path / "tmp", API_KEYS="k1")
+    app = create_app(settings)
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/v1/web-audits",
+            headers={"Authorization": "Bearer k1"},
+            json={"target_url": "https://example.com", "profile": "STANDARD"},
+        )
+        assert resp.status_code == 201
+        scan_id = resp.json()["scan_id"]
+        job_resp = client.get(f"/api/v1/scans/{scan_id}", headers={"Authorization": "Bearer k1"})
+        assert job_resp.status_code == 200
+        assert job_resp.json()["web_posture"]["grade"] == "A"
+
+
+@pytest.mark.asyncio
+async def test_probe_web_target_blocks_ssrf_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.git_utils import UnsafeRepoURLError
+
+    def _mock_validate(url: str) -> str:
+        if "169.254.169.254" in url:
+            raise UnsafeRepoURLError("private IP blocked")
+        return url
+
+    monkeypatch.setattr("app.scanners.web_probe.validate_repo_url", _mock_validate)
+    monkeypatch.setattr("app.scanners.web_probe._check_tls_sync", lambda h, p, t: ("TLSv1.3", 120))
+    requested_urls: list[str] = []
+
+    def _handler(req: httpx.Request) -> httpx.Response:
+        requested_urls.append(str(req.url))
+        if req.url.host == "example.com" and req.url.path == "/":
+            return httpx.Response(302, headers={"Location": "http://169.254.169.254/latest/meta-data/"})
+        return httpx.Response(404, text="not found")
+
+    _, warnings, _ = await probe_web_target("https://example.com", http_transport=httpx.MockTransport(_handler))
+    assert not any("169.254.169.254" in u for u in requested_urls)
+    assert any("redirect" in w.lower() or "private ip" in w.lower() for w in warnings)
+
+
+@pytest.mark.asyncio
+async def test_bitsight_samesite_none_wildcard_frame_ancestors_and_openapi(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.scanners.web_probe.validate_repo_url", lambda url: url)
+    monkeypatch.setattr("app.scanners.web_probe._check_tls_sync", lambda h, p, t: ("TLSv1.3", 120))
+
+    def _handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/openapi.json":
+            return httpx.Response(200, text='{"openapi": "3.0.0", "paths": {}}')
+        if req.url.path == "/actuator/heapdump" and req.method == "HEAD":
+            return httpx.Response(200, headers={"content-type": "application/octet-stream"})
+        if req.url.path != "/":
+            return httpx.Response(404, text="not found")
+        return httpx.Response(
+            200,
+            text="ok",
+            headers=[
+                ("Content-Security-Policy", "default-src 'self'; frame-ancestors *"),
+                ("Set-Cookie", "sid=abc; Path=/; httponly; SameSite=None"),
+            ],
+        )
+
+    findings, _, _ = await probe_web_target("https://example.com", http_transport=httpx.MockTransport(_handler))
+    titles = [f.title for f in findings]
+    assert any("X-Frame-Options" in t for t in titles)
+    assert any("SameSite=None" in t for t in titles)
+    assert not any("missing HttpOnly" in t for t in titles)
+    assert any("OpenAPI" in t for t in titles)
+    assert any("heapdump" in t for t in titles)

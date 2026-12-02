@@ -42,19 +42,15 @@ def _select_dast_tool(preference: str) -> tuple[str, str] | None:
         bin_path = shutil.which("nuclei")
         return ("nuclei", bin_path) if bin_path else None
     if pref == "zap":
-        for candidate in ("zap-baseline.py", "zaproxy"):
-            bin_path = shutil.which(candidate)
-            if bin_path:
-                return ("zap", bin_path)
-        return None
-    # auto: prefer nuclei, fallback to zap
+        bin_path = shutil.which("zap-baseline.py")
+        return ("zap", bin_path) if bin_path else None
+    # auto: prefer nuclei, fallback to zap-baseline.py
     nuclei_bin = shutil.which("nuclei")
     if nuclei_bin:
         return ("nuclei", nuclei_bin)
-    for candidate in ("zap-baseline.py", "zaproxy"):
-        zap_bin = shutil.which(candidate)
-        if zap_bin:
-            return ("zap", zap_bin)
+    zap_bin = shutil.which("zap-baseline.py")
+    if zap_bin:
+        return ("zap", zap_bin)
     return None
 
 
@@ -184,8 +180,13 @@ async def scan_dast(
         # ZAP baseline or full scan
         with tempfile.TemporaryDirectory(prefix="vibe-zap-") as tmp_dir:
             report_json = Path(tmp_dir) / "zap-report.json"
-            zap_exec = shutil.which("zap-full-scan.py") if active_mode else tool_bin
-            zap_exec = zap_exec or tool_bin
+            zap_exec = tool_bin
+            if active_mode:
+                full_bin = shutil.which("zap-full-scan.py")
+                if full_bin:
+                    zap_exec = full_bin
+                else:
+                    warnings.append("DAST zap active mode unavailable: zap-full-scan.py not found; using zap-baseline.py")
             cmd = [zap_exec, "-t", clean_url, "-J", str(report_json), "-I"]
             rc, _, stderr = await exec_fn(cmd, timeout)
             if rc not in (0, 1, 2) and not report_json.exists():

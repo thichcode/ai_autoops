@@ -4,7 +4,7 @@ import asyncio
 from datetime import datetime, timezone
 import re
 import ssl
-from urllib.parse import ParseResult, urlparse
+from urllib.parse import ParseResult, urljoin, urlparse
 import httpx
 from app.git_utils import UnsafeRepoURLError, validate_repo_url
 from app.models import Finding, HeaderCheckResult, Severity, WebPostureSummary
@@ -183,6 +183,10 @@ def _evaluate_bitsight_headers(
             weak_tokens.append("'unsafe-eval'")
         if "default-src *" in csp_low or "script-src *" in csp_low:
             weak_tokens.append("wildcard *")
+        fa_match = re.search(r"frame-ancestors\s+([^;]+)", csp_low)
+        fa_val = fa_match.group(1).strip() if fa_match else ""
+        if fa_val == "*":
+            weak_tokens.append("frame-ancestors *")
         if weak_tokens:
             ded = 10
             deduction += ded
@@ -243,9 +247,11 @@ def _evaluate_bitsight_headers(
             )
         )
 
-    # 4. X-Frame-Options (10 pts; satisfied if CSP has frame-ancestors)
+    # 4. X-Frame-Options (10 pts; satisfied if CSP has non-wildcard frame-ancestors)
     xfo = headers_low.get("x-frame-options", "")
-    has_frame_ancestors = "frame-ancestors" in csp_low
+    fa_match2 = re.search(r"frame-ancestors\s+([^;]+)", csp_low)
+    fa_val2 = fa_match2.group(1).strip() if fa_match2 else ""
+    has_frame_ancestors = bool(fa_val2 and fa_val2 != "*")
     if xfo.strip().upper() in {"DENY", "SAMEORIGIN"} or has_frame_ancestors:
         obs = xfo if xfo else "satisfied via CSP frame-ancestors"
         checks.append(
@@ -473,7 +479,37 @@ def _check_cookies(raw_cookies: list[str], is_https: bool, target_url: str) -> t
                     remediation="Set SameSite=Lax or SameSite=Strict on cookies.",
                 )
             )
+        elif "samesite=none" in attrs_low and "secure" not in attrs_low:
+            deduction += 5
+            findings.append(
+                Finding(
+                    layer="web",
+                    severity=Severity.MEDIUM,
+                    title=f"Web Cookie: '{cookie_name}' uses SameSite=None without Secure",
+                    file_path=target_url,
+                    evidence=cookie_hdr[:160],
+                    remediation="SameSite=None cookies must also include the Secure attribute.",
+                )
+            )
     return findings, min(20, deduction)
+
+
+async def _safe_get_with_redirects(
+    client: httpx.AsyncClient,
+    url: str,
+    headers: dict[str, str] | None = None,
+    max_redirects: int = 5,
+) -> httpx.Response:
+    """Perform GET with manual redirect handling that validates every hop against SSRF."""
+    current = url
+    for _ in range(max_redirects + 1):
+        resp = await client.get(current, headers=headers, follow_redirects=False)
+        if resp.status_code in {301, 302, 303, 307, 308} and "location" in resp.headers:
+            next_url = urljoin(current, resp.headers["location"])
+            current = validate_repo_url(next_url)
+            continue
+        return resp
+    raise ValueError(f"Too many redirects (>{max_redirects})")
 
 
 async def _check_cors_redirect_and_paths(
@@ -487,7 +523,7 @@ async def _check_cors_redirect_and_paths(
 
     # 1. CORS check with untrusted Origin
     try:
-        cors_resp = await client.get(clean_url, headers={"Origin": "https://evil.example"})
+        cors_resp = await _safe_get_with_redirects(client, clean_url, headers={"Origin": "https://evil.example"})
         acao = cors_resp.headers.get("access-control-allow-origin", "").strip()
         acac = cors_resp.headers.get("access-control-allow-credentials", "").strip().lower()
         if (acao == "*" or acao == "https://evil.example") and acac == "true":
@@ -550,6 +586,12 @@ async def _check_cors_redirect_and_paths(
             lambda body: "swagger-ui" in body.lower(),
         ),
         (
+            "/openapi.json",
+            Severity.MEDIUM,
+            "Public Exposure: OpenAPI specification publicly accessible",
+            lambda body: ('"openapi"' in body or '"swagger"' in body) and "<html" not in body.lower(),
+        ),
+        (
             "/phpinfo.php",
             Severity.HIGH,
             "Public Exposure: phpinfo.php publicly accessible",
@@ -572,6 +614,24 @@ async def _check_cors_redirect_and_paths(
                 )
         except Exception:  # noqa: BLE001
             pass
+
+    try:
+        r_heap = await client.head(f"{base}/actuator/heapdump", follow_redirects=False, timeout=3.0)
+        if r_heap.status_code == 200:
+            ct = r_heap.headers.get("content-type", "").lower()
+            if "html" not in ct:
+                findings.append(
+                    Finding(
+                        layer="web",
+                        severity=Severity.HIGH,
+                        title="Public Exposure: Spring Boot /actuator/heapdump endpoint exposed",
+                        file_path=f"{base}/actuator/heapdump",
+                        evidence=f"status=200, content-type={ct or 'unknown'}",
+                        remediation="Block public access to /actuator/heapdump immediately.",
+                    )
+                )
+    except Exception:  # noqa: BLE001
+        pass
 
     return findings
 
@@ -653,8 +713,8 @@ async def probe_web_target(
             warnings.append(f"Web TLS probe error: {exc}")
 
     try:
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, transport=http_transport) as client:
-            resp = await client.get(clean_url)
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, transport=http_transport) as client:
+            resp = await _safe_get_with_redirects(client, clean_url)
             headers_low = {k.lower(): v for k, v in resp.headers.items()}
             hdr_findings, hdr_checks, hdr_deduction = _evaluate_bitsight_headers(headers_low, is_https, clean_url)
             findings.extend(hdr_findings)

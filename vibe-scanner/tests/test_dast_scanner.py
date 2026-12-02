@@ -148,3 +148,62 @@ async def test_dast_active_requires_allowlist(monkeypatch: pytest.MonkeyPatch) -
     )
     assert warnings2 == []
     assert "cve,misconfig,exposure,xss,sqli,lfi,ssrf" in recorded_cmds[1]
+
+
+@pytest.mark.asyncio
+async def test_dast_zap_skips_bare_zaproxy_and_warns_missing_full_scan(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.scanners.dast_scanner.validate_repo_url", lambda u: u)
+    # Only bare 'zaproxy' exists -> should skip cleanly
+    monkeypatch.setattr(
+        "app.scanners.dast_scanner.shutil.which",
+        lambda name: "/usr/bin/zaproxy" if name == "zaproxy" else None,
+    )
+    findings, warnings = await scan_dast("https://example.com", Settings(ENABLE_DAST_SCAN=True, DAST_TOOL="zap"))
+    assert findings == []
+    assert any("DAST skipped:" in w for w in warnings)
+
+    # zap-baseline.py exists, active mode requested without zap-full-scan.py -> warn and run baseline
+    monkeypatch.setattr(
+        "app.scanners.dast_scanner.shutil.which",
+        lambda name: "/usr/bin/zap-baseline.py" if name == "zap-baseline.py" else None,
+    )
+
+    async def _fake_runner(cmd: list[str], timeout: int) -> tuple[int, str, str]:
+        return 0, "", ""
+
+    _, warnings2 = await scan_dast(
+        "https://example.com",
+        Settings(
+            ENABLE_DAST_SCAN=True,
+            ENABLE_ACTIVE_DAST=True,
+            DAST_ALLOWLIST_HOSTS="example.com",
+            DAST_TOOL="zap",
+        ),
+        runner=_fake_runner,
+    )
+    assert any("zap-full-scan.py" in w for w in warnings2)
+
+
+@pytest.mark.asyncio
+async def test_dast_timeout_and_nonzero_exit_emit_warnings(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    monkeypatch.setattr("app.scanners.dast_scanner.validate_repo_url", lambda u: u)
+    monkeypatch.setattr(
+        "app.scanners.dast_scanner.shutil.which",
+        lambda name: "/usr/bin/nuclei" if name == "nuclei" else None,
+    )
+
+    async def _timeout_runner(cmd: list[str], timeout: int) -> tuple[int, str, str]:
+        raise asyncio.TimeoutError
+
+    f1, w1 = await scan_dast("https://example.com", Settings(ENABLE_DAST_SCAN=True), runner=_timeout_runner)
+    assert f1 == []
+    assert any("timed out" in w for w in w1)
+
+    async def _err_runner(cmd: list[str], timeout: int) -> tuple[int, str, str]:
+        return 2, "", "fatal nuclei error"
+
+    f2, w2 = await scan_dast("https://example.com", Settings(ENABLE_DAST_SCAN=True), runner=_err_runner)
+    assert f2 == []
+    assert any("nuclei error" in w for w in w2)

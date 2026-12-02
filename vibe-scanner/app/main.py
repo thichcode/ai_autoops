@@ -31,6 +31,7 @@ from app.infra_audit import (
 from app.models import AuditSummary, ExceptionRecord, ScanJob, ScanRequest, ScanStatus, Severity, ToolStatus, WorkloadProfile
 from app.orchestrator import run_scan_job
 from app.report import render_report_html, render_report_pdf
+from app.scanners.dast_scanner import scan_dast
 from app.scanners.web_probe import probe_web_target
 from app.store import ScanStore
 
@@ -521,16 +522,21 @@ def create_app(
         except UnsafeRepoURLError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-        findings, warnings = await probe_web_target(clean_url)
-        has_err = any("error" in w.lower() for w in warnings)
-        has_fail = any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in findings)
-        ts = ToolStatus(
-            name="Web / TLS & Public Ports",
-            status="error" if has_err else ("fail" if has_fail else "pass"),
-            findings_count=len(findings),
-            detail="; ".join(warnings) if warnings else "External TLS, security headers & sensitive port probe",
-        )
-        control_results = build_control_results([ts], findings, profile=payload.profile)
+        web_f, web_w, web_posture = await probe_web_target(clean_url)
+        dast_f, dast_w = await scan_dast(clean_url, cfg)
+        findings = [*web_f, *dast_f]
+        warnings = [*web_w, *dast_w]
+
+        from app.orchestrator import _build_tool_statuses
+
+        all_statuses = _build_tool_statuses(findings, warnings, cfg, target_url=clean_url)
+        web_tool_names = {
+            "Web / TLS & Public Ports",
+            "BitSight Web Headers",
+            "Automated DAST (ZAP / Nuclei)",
+        }
+        tool_statuses = [s for s in all_statuses if s.name in web_tool_names]
+        control_results = build_control_results(tool_statuses, findings, profile=payload.profile)
         gate_decision = evaluate_gate(control_results, profile=payload.profile)
         crit = sum(1 for f in findings if f.severity == Severity.CRITICAL)
         high = sum(1 for f in findings if f.severity == Severity.HIGH)
@@ -557,9 +563,10 @@ def create_app(
             stage="completed",
             findings=findings,
             warnings=warnings,
-            tool_statuses=[ts],
+            tool_statuses=tool_statuses,
             control_results=control_results,
             gate_decision=gate_decision,
+            web_posture=web_posture,
             summary=summary,
         )
         report_dir = cfg.DATA_DIR / "reports" / scan_id
