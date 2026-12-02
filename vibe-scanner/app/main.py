@@ -54,6 +54,7 @@ class WebAuditRequest(BaseModel):
     profile: WorkloadProfile = WorkloadProfile.STANDARD
     enable_dast: bool | None = None
     dast_tool: str | None = None
+    async_mode: bool = False
 
 
 class OTPRequestPayload(BaseModel):
@@ -520,53 +521,12 @@ def create_app(
         return store.list_audit_events(limit=min(max(limit, 1), 500))
 
     @application.post("/api/v1/web-audits", status_code=201)
-    async def run_web_audit(payload: WebAuditRequest) -> dict:
+    async def run_web_audit(payload: WebAuditRequest, background_tasks: BackgroundTasks) -> dict:
         try:
             clean_url = validate_repo_url(payload.target_url)
         except UnsafeRepoURLError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-        web_f, web_w, web_posture = await probe_web_target(clean_url)
-        dast_f, dast_w = await scan_dast(
-            clean_url,
-            cfg,
-            enable_dast=payload.enable_dast,
-            dast_tool=payload.dast_tool,
-        )
-        findings = [*web_f, *dast_f]
-        warnings = [*web_w, *dast_w]
-
-        from app.orchestrator import _build_tool_statuses
-
-        all_statuses = _build_tool_statuses(
-            findings,
-            warnings,
-            cfg,
-            target_url=clean_url,
-            enable_dast=payload.enable_dast,
-        )
-        web_tool_names = {
-            "Web / TLS & Public Ports",
-            "BitSight Web Headers",
-            "Automated DAST (ZAP / Nuclei)",
-        }
-        tool_statuses = [s for s in all_statuses if s.name in web_tool_names]
-        control_results = build_control_results(tool_statuses, findings, profile=payload.profile)
-        gate_decision = evaluate_gate(control_results, profile=payload.profile)
-        crit = sum(1 for f in findings if f.severity == Severity.CRITICAL)
-        high = sum(1 for f in findings if f.severity == Severity.HIGH)
-        med = sum(1 for f in findings if f.severity == Severity.MEDIUM)
-        summary = AuditSummary(
-            critical_count=crit,
-            high_count=high,
-            medium_count=med,
-            executive_summary=(
-                f"External Web/TLS & port exposure probe for {clean_url} ({payload.profile.value}): "
-                f"{crit} critical, {high} high, {med} medium finding(s). Release gate: {gate_decision.decision}."
-            ),
-            business_risks=[f.title for f in findings[:5]] or ["No external TLS or port exposure issues detected."],
-            recommended_next_steps=[f.remediation for f in findings[:5]] or ["Maintain TLS & security header posture."],
-        )
         scan_id = str(uuid.uuid4())
         job = ScanJob(
             scan_id=scan_id,
@@ -576,30 +536,110 @@ def create_app(
             target_url=clean_url,
             enable_dast=payload.enable_dast,
             dast_tool=payload.dast_tool,
-            status=ScanStatus.COMPLETED,
-            stage="completed",
-            findings=findings,
-            warnings=warnings,
-            tool_statuses=tool_statuses,
-            control_results=control_results,
-            gate_decision=gate_decision,
-            web_posture=web_posture,
-            summary=summary,
+            status=ScanStatus.RUNNING,
+            stage="web_probe",
         )
-        report_dir = cfg.DATA_DIR / "reports" / scan_id
-        report_dir.mkdir(parents=True, exist_ok=True)
-        html = render_report_html(job)
-        (report_dir / "report.html").write_text(html, encoding="utf-8")
-        try:
-            render_report_pdf(html, report_dir / "report.pdf")
-        except Exception as exc:  # noqa: BLE001
-            job.warnings.append(f"PDF export unavailable: {exc}")
         store.create_job(job)
-        store.record_audit_event(clean_url, "web_audit.executed", scan_id, gate_decision.decision)
+
+        async def _execute_web_audit() -> None:
+            from app.orchestrator import _build_tool_statuses
+
+            try:
+                job.stage = "web_probe"
+                store.update_job(job)
+                web_f, web_w, web_posture = await probe_web_target(clean_url)
+
+                dast_enabled = cfg.ENABLE_DAST_SCAN if payload.enable_dast is None else payload.enable_dast
+                if dast_enabled:
+                    pref = (payload.dast_tool or cfg.DAST_TOOL).strip().lower()
+                    job.stage = "dast_zap" if pref == "zap" else ("dast_nuclei" if pref in {"nuclei", "both"} else "dast")
+                    store.update_job(job)
+
+                dast_f, dast_w = await scan_dast(
+                    clean_url,
+                    cfg,
+                    enable_dast=payload.enable_dast,
+                    dast_tool=payload.dast_tool,
+                )
+                findings = [*web_f, *dast_f]
+                warnings = [*web_w, *dast_w]
+
+                all_statuses = _build_tool_statuses(
+                    findings,
+                    warnings,
+                    cfg,
+                    target_url=clean_url,
+                    enable_dast=payload.enable_dast,
+                )
+                web_tool_names = {
+                    "Web / TLS & Public Ports",
+                    "BitSight Web Headers",
+                    "Automated DAST (ZAP / Nuclei)",
+                }
+                tool_statuses = [s for s in all_statuses if s.name in web_tool_names]
+                control_results = build_control_results(tool_statuses, findings, profile=payload.profile)
+                gate_decision = evaluate_gate(control_results, profile=payload.profile)
+                crit = sum(1 for f in findings if f.severity == Severity.CRITICAL)
+                high = sum(1 for f in findings if f.severity == Severity.HIGH)
+                med = sum(1 for f in findings if f.severity == Severity.MEDIUM)
+                summary = AuditSummary(
+                    critical_count=crit,
+                    high_count=high,
+                    medium_count=med,
+                    executive_summary=(
+                        f"External Web/TLS & port exposure probe for {clean_url} ({payload.profile.value}): "
+                        f"{crit} critical, {high} high, {med} medium finding(s). Release gate: {gate_decision.decision}."
+                    ),
+                    business_risks=[f.title for f in findings[:5]] or ["No external TLS or port exposure issues detected."],
+                    recommended_next_steps=[f.remediation for f in findings[:5]] or ["Maintain TLS & security header posture."],
+                )
+
+                job.stage = "rendering"
+                job.findings = findings
+                job.warnings = warnings
+                job.tool_statuses = tool_statuses
+                job.control_results = control_results
+                job.gate_decision = gate_decision
+                job.web_posture = web_posture
+                job.summary = summary
+                store.update_job(job)
+
+                report_dir = cfg.DATA_DIR / "reports" / scan_id
+                report_dir.mkdir(parents=True, exist_ok=True)
+                html = render_report_html(job)
+                (report_dir / "report.html").write_text(html, encoding="utf-8")
+                try:
+                    render_report_pdf(html, report_dir / "report.pdf")
+                except Exception as exc:  # noqa: BLE001
+                    job.warnings.append(f"PDF export unavailable: {exc}")
+
+                job.status = ScanStatus.COMPLETED
+                job.stage = "completed"
+                store.update_job(job)
+                store.record_audit_event(clean_url, "web_audit.executed", scan_id, gate_decision.decision)
+            except Exception as exc:  # noqa: BLE001
+                job.status = ScanStatus.FAILED
+                job.stage = "failed"
+                job.error = str(exc)
+                store.update_job(job)
+
+        if payload.async_mode:
+            background_tasks.add_task(_execute_web_audit)
+            return {
+                "scan_id": scan_id,
+                "status": job.status.value,
+                "gate_decision": "PENDING",
+            }
+
+        await _execute_web_audit()
+        gd = job.gate_decision.decision if job.gate_decision else "PASS"
+        crit = job.summary.critical_count if job.summary else 0
+        high = job.summary.high_count if job.summary else 0
+        med = job.summary.medium_count if job.summary else 0
         return {
             "scan_id": scan_id,
             "status": job.status.value,
-            "gate_decision": gate_decision.decision,
+            "gate_decision": gd,
             "critical": crit,
             "high": high,
             "medium": med,

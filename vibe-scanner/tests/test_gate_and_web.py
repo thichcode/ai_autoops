@@ -493,3 +493,39 @@ async def test_web_audits_endpoint_accepts_enable_dast_override_and_ui_has_toggl
     assert 'id="web_dast_tool"' in index_html
     assert 'id="enable_dast"' in index_html
     assert 'value="both"' in index_html
+    assert "async_mode: true" in index_html
+    assert "dast_nuclei" in index_html
+
+
+@pytest.mark.asyncio
+async def test_web_audits_async_mode_returns_running_and_completes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.models import Finding, Severity, WebPostureSummary
+
+    monkeypatch.setattr("app.main.validate_repo_url", lambda url: url)
+
+    async def _fake_probe(url: str):
+        return [], [], WebPostureSummary(target_url=url, score=100, grade="A", https_enforced=True)
+
+    async def _fake_dast(url: str, cfg: Settings, *, enable_dast: bool | None = None, dast_tool: str | None = None):
+        return [Finding(layer="dast", severity=Severity.HIGH, title="DAST (Nuclei): Async Test")], []
+
+    monkeypatch.setattr("app.main.probe_web_target", _fake_probe)
+    monkeypatch.setattr("app.main.scan_dast", _fake_dast)
+    settings = Settings(DATA_DIR=tmp_path / "data", TEMP_SCAN_DIR=tmp_path / "tmp", API_KEYS="k1")
+    app = create_app(settings)
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/v1/web-audits",
+            headers={"Authorization": "Bearer k1"},
+            json={"target_url": "https://example.com", "enable_dast": True, "async_mode": True},
+        )
+        assert resp.status_code == 201
+        body = resp.json()
+        assert body["status"] == "running"
+        scan_id = body["scan_id"]
+        job_resp = client.get(f"/api/v1/scans/{scan_id}", headers={"Authorization": "Bearer k1"})
+        assert job_resp.status_code == 200
+        assert job_resp.json()["status"] == "completed"
+        assert job_resp.json()["gate_decision"]["decision"] == "BLOCKED"
