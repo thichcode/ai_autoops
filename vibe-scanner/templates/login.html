@@ -6,114 +6,249 @@
   <title>Sign In — Vibe-Audit Kit</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: #0c0d10;
       --surface: #14161c;
+      --surface-2: #1b1e26;
       --input-bg: #090a0d;
-      --btn-sec: #1b1e26;
       --border: #262934;
+      --border-strong: #363b4a;
       --text: #f4f4f6;
+      --text-2: #c4c9d4;
       --muted: #8b92a2;
       --accent: #f59e0b;
       --accent-hover: #d97706;
+      --accent-soft: rgba(245, 158, 11, 0.14);
+      --focus-ring: rgba(245, 158, 11, 0.28);
       --btn-primary-text: #110c02;
       --ok: #10b981;
+      --ok-soft: rgba(16, 185, 129, 0.12);
+      --ok-border: rgba(16, 185, 129, 0.35);
+      --ok-text: #34d399;
       --err: #ef4444;
+      --err-soft: rgba(239, 68, 68, 0.12);
+      --err-border: rgba(239, 68, 68, 0.35);
+      --err-text: #fca5a5;
+      --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
     }
     :root[data-theme="light"] {
       --bg: #faf9f6;
       --surface: #ffffff;
+      --surface-2: #f3f1ec;
       --input-bg: #f3f1ec;
-      --btn-sec: #f3f1ec;
-      --border: #cbc5b9;
+      --border: #e5e1d8;
+      --border-strong: #cbc5b9;
       --text: #111318;
+      --text-2: #374151;
       --muted: #6b7280;
       --accent: #d97706;
       --accent-hover: #b45309;
+      --accent-soft: rgba(217, 119, 6, 0.1);
+      --focus-ring: rgba(217, 119, 6, 0.22);
       --btn-primary-text: #ffffff;
+      --ok: #059669;
+      --ok-soft: #ecfdf5;
+      --ok-border: #a7f3d0;
+      --ok-text: #047857;
+      --err: #dc2626;
+      --err-soft: #fef2f2;
+      --err-border: #fecaca;
+      --err-text: #b91c1c;
+      --shadow: 0 16px 40px rgba(17, 19, 24, 0.08);
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(640px 320px at 50% -10%, var(--accent-soft), transparent 70%),
+        var(--bg);
       color: var(--text);
       min-height: 100vh;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
       padding: 20px;
       -webkit-font-smoothing: antialiased;
-      transition: background 0.2s, color 0.2s;
+      transition: background-color 0.2s ease, color 0.2s ease;
     }
+    .theme-corner {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+    }
+    .btn-theme {
+      min-height: 38px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text-2);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .btn-theme:hover { background: var(--surface-2); color: var(--text); }
     .box {
       width: 100%;
-      max-width: 400px;
+      max-width: 420px;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 28px;
+      border-radius: 14px;
+      padding: 30px 28px;
+      box-shadow: var(--shadow);
     }
-    h1 { margin: 0 0 6px; font-size: 20px; }
-    p { margin: 0 0 20px; font-size: 13px; color: var(--muted); line-height: 1.5; }
-    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-    input {
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      background: var(--accent);
+      color: var(--btn-primary-text);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    h1 {
+      margin: 0;
+      font-family: "Space Grotesk", "Inter", sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+    .subtitle {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .desc {
+      margin: 0 0 20px;
+      font-size: 13px;
+      color: var(--text-2);
+      line-height: 1.55;
+    }
+    label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 7px;
+    }
+    input[type="text"] {
       width: 100%;
-      padding: 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
+      min-height: 48px;
+      padding: 12px 14px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
       background: var(--input-bg);
       color: var(--text);
-      font-size: 18px;
-      letter-spacing: 0.25em;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: 0.32em;
       text-align: center;
       margin-bottom: 14px;
       outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
-    input:focus { border-color: var(--accent); }
+    input[type="text"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--focus-ring);
+    }
     button {
       width: 100%;
+      min-height: 44px;
       padding: 11px 16px;
       border: none;
-      border-radius: 8px;
+      border-radius: 9px;
+      font-family: inherit;
       font-weight: 700;
       font-size: 14px;
       cursor: pointer;
+      transition: background-color 0.15s ease, opacity 0.15s ease, border-color 0.15s ease;
     }
+    button:focus-visible, .btn-theme:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary {
       background: var(--accent);
       color: var(--btn-primary-text);
     }
-    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
     .btn-secondary {
-      background: var(--btn-sec);
+      background: var(--surface-2);
       color: var(--text);
-      border: 1px solid var(--border);
-      margin-bottom: 16px;
+      border: 1px solid var(--border-strong);
+      margin-bottom: 18px;
+      font-weight: 600;
     }
-    .msg { font-size: 13px; margin-top: 12px; padding: 10px; border-radius: 8px; display: none; }
-    .msg.ok { display: block; background: rgba(34, 197, 94, 0.12); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35); }
-    .msg.err { display: block; background: rgba(239, 68, 68, 0.12); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .btn-secondary:hover:not(:disabled) { border-color: var(--accent); }
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 0 0 18px;
+    }
+    .msg {
+      font-size: 13px;
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      display: none;
+      line-height: 1.45;
+    }
+    .msg.ok { display: block; background: var(--ok-soft); color: var(--ok-text); border: 1px solid var(--ok-border); }
+    .msg.err { display: block; background: var(--err-soft); color: var(--err-text); border: 1px solid var(--err-border); }
+    .foot-note {
+      margin-top: 16px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; }
+    }
   </style>
 </head>
 <body>
-  <div class="box">
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-      <div style="width:32px;height:32px;border-radius:7px;background:var(--accent);display:grid;place-items:center;color:var(--btn-primary-text);">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+  <div class="theme-corner">
+    <button id="theme-btn" type="button" class="btn-theme" onclick="cycleTheme()">Theme: Auto</button>
+  </div>
+
+  <main class="box">
+    <div class="brand-row">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
           <path d="m9 12 2 2 4-4"></path>
         </svg>
       </div>
-      <h1 style="margin:0;">Vibe-Audit Kit</h1>
+      <div>
+        <h1>Vibe-Audit Kit</h1>
+        <div class="subtitle">Security Release Console</div>
+      </div>
     </div>
-    <p>Verify with a 6-digit OTP code sent to the Admin Telegram to access the security console.</p>
+
+    <p class="desc">Verify with a 6-digit one-time code sent to the Admin Telegram to access the security console.</p>
 
     {% if turnstile_site_key %}
     <div style="margin:0 0 14px;display:flex;justify-content:center;">
-      <div class="cf-turnstile"
+      <div id="cf-turnstile-el" class="cf-turnstile"
            data-sitekey="{{ turnstile_site_key }}"
            data-theme="dark"
            data-callback="onTurnstileOk"
@@ -122,23 +257,53 @@
     </div>
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
     {% endif %}
+
     <button id="send-btn" class="btn-secondary" type="button">Send OTP to Telegram</button>
+    <div class="divider"></div>
 
     <form id="otp-form">
       <label for="otp-code">6-Digit OTP Code</label>
-      <input id="otp-code" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="••••••" />
-      <button id="verify-btn" class="btn-primary" type="submit">Sign In</button>
+      <input id="otp-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="••••••" />
+      <button id="verify-btn" class="btn-primary" type="submit">Verify &amp; Sign In</button>
     </form>
 
-    <div id="status-msg" class="msg"></div>
-  </div>
+    <div id="status-msg" class="msg" role="status" aria-live="polite"></div>
+    <div class="foot-note">Session protected by Telegram OTP &amp; signed cookie</div>
+  </main>
 
   <script>
     const msgEl = document.getElementById("status-msg");
+    const otpInput = document.getElementById("otp-code");
+    const sendBtn = document.getElementById("send-btn");
+    let cooldownTimer = null;
+
     function showMsg(text, ok) {
       msgEl.textContent = text;
       msgEl.className = "msg " + (ok ? "ok" : "err");
     }
+
+    function startCooldown(seconds) {
+      if (cooldownTimer) clearInterval(cooldownTimer);
+      let left = seconds;
+      sendBtn.disabled = true;
+      sendBtn.textContent = `Resend OTP (${left}s)`;
+      cooldownTimer = setInterval(() => {
+        left -= 1;
+        if (left <= 0) {
+          clearInterval(cooldownTimer);
+          cooldownTimer = null;
+          sendBtn.disabled = false;
+          sendBtn.textContent = "Resend OTP";
+        } else {
+          sendBtn.textContent = `Resend OTP (${left}s)`;
+        }
+      }, 1000);
+    }
+
+    otpInput.addEventListener("input", () => {
+      const digits = otpInput.value.replace(/\D/g, "").slice(0, 6);
+      if (otpInput.value !== digits) otpInput.value = digits;
+    });
 
     const TURNSTILE_ENABLED = {{ "true" if turnstile_site_key else "false" }};
     let turnstileToken = "";
@@ -150,16 +315,16 @@
       turnstileToken = "";
     }
 
-    document.getElementById("send-btn").addEventListener("click", async () => {
-      const btn = document.getElementById("send-btn");
+    sendBtn.addEventListener("click", async () => {
       const tsInput = document.querySelector('input[name="cf-turnstile-response"]');
       const token = turnstileToken || (tsInput ? tsInput.value : "");
       if (TURNSTILE_ENABLED && !token) {
         showMsg("Please complete the Cloudflare Turnstile check first.", false);
         return;
       }
-      btn.disabled = true;
-      btn.textContent = "Sending...";
+      sendBtn.disabled = true;
+      sendBtn.textContent = "Sending...";
+      let sentOk = false;
       try {
         const res = await fetch("/api/v1/auth/request-otp", {
           method: "POST",
@@ -168,15 +333,19 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Failed to send OTP");
+        sentOk = true;
         showMsg("6-digit OTP sent to Telegram. Please check your messages.", true);
-        document.getElementById("otp-code").focus();
+        otpInput.focus();
+        startCooldown(30);
       } catch (err) {
         showMsg(err.message, false);
       } finally {
         turnstileToken = "";
         if (window.turnstile) window.turnstile.reset();
-        btn.disabled = false;
-        btn.textContent = "Resend OTP";
+        if (!sentOk) {
+          sendBtn.disabled = false;
+          sendBtn.textContent = "Send OTP to Telegram";
+        }
       }
     });
 
@@ -184,11 +353,12 @@
       e.preventDefault();
       const btn = document.getElementById("verify-btn");
       btn.disabled = true;
+      btn.textContent = "Verifying...";
       try {
         const res = await fetch("/api/v1/auth/verify-otp", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code: document.getElementById("otp-code").value.trim() }),
+          body: JSON.stringify({ code: otpInput.value.trim() }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Invalid OTP code");
@@ -197,15 +367,38 @@
         showMsg(err.message, false);
       } finally {
         btn.disabled = false;
+        btn.textContent = "Verify & Sign In";
       }
     });
 
-    (function applyTheme() {
-      const pref = localStorage.getItem("vibe_theme") || "auto";
+    function resolveThemeMode(pref) {
+      if (pref === "light" || pref === "dark") return pref;
       const h = new Date().getHours();
-      const resolved = (pref === "light" || pref === "dark") ? pref : (h >= 6 && h < 18 ? "light" : "dark");
+      return h >= 6 && h < 18 ? "light" : "dark";
+    }
+
+    function applyTheme() {
+      const pref = localStorage.getItem("vibe_theme") || "auto";
+      const resolved = resolveThemeMode(pref);
       document.documentElement.setAttribute("data-theme", resolved);
-    })();
+      const tsEl = document.getElementById("cf-turnstile-el");
+      if (tsEl) tsEl.setAttribute("data-theme", resolved);
+      const btn = document.getElementById("theme-btn");
+      if (btn) {
+        const label = pref === "auto" ? `Auto (${resolved === "light" ? "Day" : "Night"})` : (pref === "light" ? "Light" : "Dark");
+        btn.textContent = `Theme: ${label}`;
+      }
+    }
+
+    function cycleTheme() {
+      const order = ["auto", "light", "dark"];
+      const cur = localStorage.getItem("vibe_theme") || "auto";
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      localStorage.setItem("vibe_theme", next);
+      applyTheme();
+    }
+
+    applyTheme();
   </script>
 </body>
 </html>
