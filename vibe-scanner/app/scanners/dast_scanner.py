@@ -127,9 +127,13 @@ async def scan_dast(
     target_url: str | None,
     settings: Settings,
     runner: DastRunner | None = None,
+    *,
+    enable_dast: bool | None = None,
+    dast_tool: str | None = None,
 ) -> tuple[list[Finding], list[str]]:
     """Run automated DAST (Nuclei or OWASP ZAP) in safe baseline mode by default."""
-    if not settings.ENABLE_DAST_SCAN or not target_url or not target_url.strip():
+    dast_enabled = settings.ENABLE_DAST_SCAN if enable_dast is None else enable_dast
+    if not dast_enabled or not target_url or not target_url.strip():
         return [], []
 
     try:
@@ -137,7 +141,7 @@ async def scan_dast(
     except UnsafeRepoURLError as exc:
         return [], [f"DAST skipped: {exc}"]
 
-    selected = _select_dast_tool(settings.DAST_TOOL)
+    selected = _select_dast_tool(dast_tool or settings.DAST_TOOL)
     if selected is None:
         return [], ["DAST skipped: no supported DAST binary (nuclei/zap) found in PATH"]
 

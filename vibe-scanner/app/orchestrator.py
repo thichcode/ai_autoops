@@ -26,6 +26,7 @@ def _build_tool_statuses(
     warnings: list[str],
     settings: Settings,
     target_url: str | None = None,
+    enable_dast: bool | None = None,
 ) -> list[ToolStatus]:
     def _warn_for(prefixes: tuple[str, ...]) -> str | None:
         for w in warnings:
@@ -120,7 +121,7 @@ def _build_tool_statuses(
             fail_if=any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in dast_f),
             skipped_reason=(
                 "ENABLE_DAST_SCAN is false"
-                if not settings.ENABLE_DAST_SCAN
+                if not (settings.ENABLE_DAST_SCAN if enable_dast is None else enable_dast)
                 else (
                     "No target_url provided"
                     if not (target_url and target_url.strip())
@@ -178,12 +179,18 @@ async def run_scan_job(
                 timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS,
             ),
             probe_web_target(job.target_url),
-            scan_dast(job.target_url, settings),
+            scan_dast(job.target_url, settings, enable_dast=job.enable_dast, dast_tool=job.dast_tool),
         )
         job.findings = [*sec_f, *sast_f, *baas_f, *sonar_f, *ctr_f, *web_f, *dast_f]
         job.warnings.extend([*sec_w, *sast_w, *baas_w, *sonar_w, *ctr_w, *web_w, *dast_w])
         job.web_posture = web_posture
-        job.tool_statuses = _build_tool_statuses(job.findings, job.warnings, settings, target_url=job.target_url)
+        job.tool_statuses = _build_tool_statuses(
+            job.findings,
+            job.warnings,
+            settings,
+            target_url=job.target_url,
+            enable_dast=job.enable_dast,
+        )
         job.control_results = build_control_results(job.tool_statuses, job.findings, profile=job.profile)
         job.gate_decision = evaluate_gate(job.control_results, profile=job.profile, exceptions=job.exceptions)
 

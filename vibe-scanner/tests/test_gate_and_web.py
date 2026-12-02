@@ -455,3 +455,40 @@ async def test_bitsight_samesite_none_wildcard_frame_ancestors_and_openapi(monke
     assert not any("missing HttpOnly" in t for t in titles)
     assert any("OpenAPI" in t for t in titles)
     assert any("heapdump" in t for t in titles)
+
+
+@pytest.mark.asyncio
+async def test_web_audits_endpoint_accepts_enable_dast_override_and_ui_has_toggle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.models import Finding, Severity, WebPostureSummary
+
+    monkeypatch.setattr("app.main.validate_repo_url", lambda url: url)
+
+    async def _fake_probe(url: str):
+        return [], [], WebPostureSummary(target_url=url, score=100, grade="A", https_enforced=True)
+
+    called_dast: list[tuple[bool | None, str | None]] = []
+
+    async def _fake_dast(url: str, cfg: Settings, *, enable_dast: bool | None = None, dast_tool: str | None = None):
+        called_dast.append((enable_dast, dast_tool))
+        return [Finding(layer="dast", severity=Severity.HIGH, title="DAST (Nuclei): Test")], []
+
+    monkeypatch.setattr("app.main.probe_web_target", _fake_probe)
+    monkeypatch.setattr("app.main.scan_dast", _fake_dast)
+    settings = Settings(DATA_DIR=tmp_path / "data", TEMP_SCAN_DIR=tmp_path / "tmp", API_KEYS="k1", ENABLE_DAST_SCAN=False)
+    app = create_app(settings)
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/v1/web-audits",
+            headers={"Authorization": "Bearer k1"},
+            json={"target_url": "https://example.com", "profile": "STANDARD", "enable_dast": True, "dast_tool": "nuclei"},
+        )
+        assert resp.status_code == 201
+        assert resp.json()["gate_decision"] == "BLOCKED"
+        assert called_dast == [(True, "nuclei")]
+
+    index_html = (Path(__file__).resolve().parent.parent / "templates" / "index.html").read_text(encoding="utf-8")
+    assert 'id="web_enable_dast"' in index_html
+    assert 'id="web_dast_tool"' in index_html
+    assert 'id="enable_dast"' in index_html

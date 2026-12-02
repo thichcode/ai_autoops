@@ -492,6 +492,17 @@
                 <input id="target_url" type="url" placeholder="https://app.example.com" />
               </div>
             </div>
+            <div style="display:flex;gap:14px;align-items:center;margin-top:10px;flex-wrap:wrap;">
+              <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
+                <input id="enable_dast" type="checkbox" style="width:auto;" />
+                Run Automated DAST (Passive/Baseline)
+              </label>
+              <select id="dast_tool" style="width:auto;min-width:160px;">
+                <option value="auto" selected>DAST Tool: Auto</option>
+                <option value="nuclei">Nuclei</option>
+                <option value="zap">OWASP ZAP</option>
+              </select>
+            </div>
             <div id="form-error" class="error-box" style="display:none;"></div>
           </div>
 
@@ -541,6 +552,20 @@
                   <option value="STANDARD" selected>STANDARD</option>
                   <option value="STRICT">STRICT</option>
                 </select>
+              </div>
+              <div>
+                <label for="web_dast_tool">Automated DAST (Baseline)</label>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <label style="display:inline-flex;align-items:center;gap:6px;margin:0;white-space:nowrap;cursor:pointer;">
+                    <input id="web_enable_dast" type="checkbox" style="width:auto;" />
+                    Enable DAST
+                  </label>
+                  <select id="web_dast_tool">
+                    <option value="auto" selected>Auto (Nuclei/ZAP)</option>
+                    <option value="nuclei">Nuclei</option>
+                    <option value="zap">OWASP ZAP</option>
+                  </select>
+                </div>
               </div>
               <button id="web-submit-btn" class="btn-primary" type="submit">Probe TLS &amp; Ports &rarr;</button>
             </form>
@@ -627,6 +652,20 @@
                   <option value="STANDARD" selected>STANDARD</option>
                   <option value="STRICT">STRICT</option>
                 </select>
+              </div>
+              <div>
+                <label for="web_dast_tool">Automated DAST (Baseline)</label>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <label style="display:inline-flex;align-items:center;gap:6px;margin:0;white-space:nowrap;cursor:pointer;">
+                    <input id="web_enable_dast" type="checkbox" style="width:auto;" />
+                    Enable DAST
+                  </label>
+                  <select id="web_dast_tool">
+                    <option value="auto" selected>Auto (Nuclei/ZAP)</option>
+                    <option value="nuclei">Nuclei</option>
+                    <option value="zap">OWASP ZAP</option>
+                  </select>
+                </div>
               </div>
               <button id="web-submit-btn" class="btn-primary" type="submit">Probe TLS &amp; Ports &rarr;</button>
             </form>
@@ -1180,6 +1219,8 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
           git_token: gitToken || null,
           profile: profile || "STANDARD",
           target_url: targetUrl || null,
+          enable_dast: document.getElementById("enable_dast")?.checked || false,
+          dast_tool: document.getElementById("dast_tool")?.value || "auto",
         };
         const res = await fetch("/api/v1/scans", {
           method: "POST",
@@ -1234,6 +1275,8 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
             target_url: document.getElementById("web_target_url").value.trim(),
             client_name: document.getElementById("web_client_name").value.trim() || null,
             profile: document.getElementById("web_profile").value,
+            enable_dast: document.getElementById("web_enable_dast")?.checked || false,
+            dast_tool: document.getElementById("web_dast_tool")?.value || "auto",
           }),
         });
         const data = await res.json();

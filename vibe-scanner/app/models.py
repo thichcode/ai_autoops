@@ -70,6 +70,8 @@ class ScanRequest(BaseModel):
     client_name: str | None = None
     profile: WorkloadProfile = WorkloadProfile.STANDARD
     target_url: str | None = None
+    enable_dast: bool | None = None
+    dast_tool: str | None = None
     webhook_url: str | None = None
 
 
@@ -148,6 +150,8 @@ class ScanJob(BaseModel):
     client_name: str | None = None
     profile: WorkloadProfile = WorkloadProfile.STANDARD
     target_url: str | None = None
+    enable_dast: bool | None = None
+    dast_tool: str | None = None
     webhook_url: str | None = None
     status: ScanStatus = ScanStatus.QUEUED
     stage: str = "queued"

@@ -52,6 +52,8 @@ class WebAuditRequest(BaseModel):
     target_url: str
     client_name: str | None = None
     profile: WorkloadProfile = WorkloadProfile.STANDARD
+    enable_dast: bool | None = None
+    dast_tool: str | None = None
 
 
 class OTPRequestPayload(BaseModel):
@@ -288,6 +290,8 @@ def create_app(
             client_name=req.client_name,
             profile=req.profile,
             target_url=req.target_url,
+            enable_dast=req.enable_dast,
+            dast_tool=req.dast_tool,
             webhook_url=clean_webhook,
             status=ScanStatus.QUEUED,
         )
@@ -523,13 +527,24 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         web_f, web_w, web_posture = await probe_web_target(clean_url)
-        dast_f, dast_w = await scan_dast(clean_url, cfg)
+        dast_f, dast_w = await scan_dast(
+            clean_url,
+            cfg,
+            enable_dast=payload.enable_dast,
+            dast_tool=payload.dast_tool,
+        )
         findings = [*web_f, *dast_f]
         warnings = [*web_w, *dast_w]
 
         from app.orchestrator import _build_tool_statuses
 
-        all_statuses = _build_tool_statuses(findings, warnings, cfg, target_url=clean_url)
+        all_statuses = _build_tool_statuses(
+            findings,
+            warnings,
+            cfg,
+            target_url=clean_url,
+            enable_dast=payload.enable_dast,
+        )
         web_tool_names = {
             "Web / TLS & Public Ports",
             "BitSight Web Headers",
@@ -559,6 +574,8 @@ def create_app(
             client_name=payload.client_name,
             profile=payload.profile,
             target_url=clean_url,
+            enable_dast=payload.enable_dast,
+            dast_tool=payload.dast_tool,
             status=ScanStatus.COMPLETED,
             stage="completed",
             findings=findings,

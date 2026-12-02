@@ -207,3 +207,25 @@ async def test_dast_timeout_and_nonzero_exit_emit_warnings(monkeypatch: pytest.M
     f2, w2 = await scan_dast("https://example.com", Settings(ENABLE_DAST_SCAN=True), runner=_err_runner)
     assert f2 == []
     assert any("nuclei error" in w for w in w2)
+
+
+@pytest.mark.asyncio
+async def test_dast_request_override_runs_when_server_default_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.scanners.dast_scanner.validate_repo_url", lambda u: u)
+    monkeypatch.setattr(
+        "app.scanners.dast_scanner.shutil.which",
+        lambda name: "/usr/bin/nuclei" if name == "nuclei" else None,
+    )
+
+    async def _fake_runner(cmd: list[str], timeout: int) -> tuple[int, str, str]:
+        return 0, "", ""
+
+    findings, warnings = await scan_dast(
+        "https://example.com",
+        Settings(ENABLE_DAST_SCAN=False),
+        runner=_fake_runner,
+        enable_dast=True,
+        dast_tool="nuclei",
+    )
+    assert findings == []
+    assert warnings == []
