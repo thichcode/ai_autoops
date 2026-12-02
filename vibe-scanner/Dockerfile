@@ -39,6 +39,16 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt semgrep
 
+# Install Nuclei (multi-arch DAST) and pre-fetch templates
+RUN ARCH=$(dpkg --print-architecture) \
+    && NUC_ARCH=$([ "$ARCH" = "arm64" ] && echo "arm64" || echo "amd64") \
+    && curl -sSfL "https://github.com/projectdiscovery/nuclei/releases/download/v3.11.1/nuclei_3.11.1_linux_${NUC_ARCH}.zip" -o /tmp/nuclei.zip \
+    && unzip -q /tmp/nuclei.zip -d /tmp/nuclei-bin \
+    && mv /tmp/nuclei-bin/nuclei /usr/local/bin/nuclei \
+    && chmod +x /usr/local/bin/nuclei \
+    && rm -rf /tmp/nuclei.zip /tmp/nuclei-bin \
+    && nuclei -ut -silent || true
+
 COPY app ./app
 COPY templates ./templates
 
