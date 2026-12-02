@@ -117,6 +117,29 @@ class ToolStatus(BaseModel):
     detail: str = ""
 
 
+class HeaderCheckResult(BaseModel):
+    """Evaluation result for a single BitSight HTTP security header."""
+
+    header: str
+    status: str  # "pass" | "warn" | "fail"
+    observed: str = ""
+    recommendation: str = ""
+    weight: int = 0
+    deduction: int = 0
+
+
+class WebPostureSummary(BaseModel):
+    """Aggregated BitSight-style web security header posture and grade."""
+
+    target_url: str
+    score: int = 100
+    grade: str = "A"
+    https_enforced: bool = False
+    headers_passed: int = 0
+    headers_total: int = 0
+    header_checks: list[HeaderCheckResult] = Field(default_factory=list)
+
+
 class ScanJob(BaseModel):
     """Persistent scan job state and results."""
 
@@ -135,5 +158,6 @@ class ScanJob(BaseModel):
     control_results: list[ControlResult] = Field(default_factory=list)
     exceptions: list[ExceptionRecord] = Field(default_factory=list)
     gate_decision: GateDecision | None = None
+    web_posture: WebPostureSummary | None = None
     summary: AuditSummary | None = None
     error: str | None = None

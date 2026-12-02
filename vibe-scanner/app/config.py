@@ -29,6 +29,11 @@ class Settings(BaseModel):
     SESSION_TTL_SECONDS: int = 604800
     API_KEYS: str = ""
     CORS_ORIGINS: str = ""
+    ENABLE_DAST_SCAN: bool = False
+    ENABLE_ACTIVE_DAST: bool = False
+    DAST_ALLOWLIST_HOSTS: str = ""
+    DAST_TOOL: str = "auto"
+    DAST_TIMEOUT_SECONDS: int = 300
 
 
 @lru_cache(maxsize=1)
@@ -57,4 +62,9 @@ def get_settings() -> Settings:
         SESSION_TTL_SECONDS=int(os.getenv("SESSION_TTL_SECONDS", "604800")),
         API_KEYS=os.getenv("API_KEYS", ""),
         CORS_ORIGINS=os.getenv("CORS_ORIGINS", ""),
+        ENABLE_DAST_SCAN=os.getenv("ENABLE_DAST_SCAN", "false").lower() == "true",
+        ENABLE_ACTIVE_DAST=os.getenv("ENABLE_ACTIVE_DAST", "false").lower() == "true",
+        DAST_ALLOWLIST_HOSTS=os.getenv("DAST_ALLOWLIST_HOSTS", ""),
+        DAST_TOOL=os.getenv("DAST_TOOL", "auto"),
+        DAST_TIMEOUT_SECONDS=int(os.getenv("DAST_TIMEOUT_SECONDS", "300")),
     )

@@ -186,3 +186,28 @@ def test_cis_catalog_rules_override_enabled_and_severity(tmp_path: Path) -> None
     assert findings[0].title == "Custom ASLR"
     assert findings[0].severity.value == "critical"
     assert "catalog 2.0.test" in summary.executive_summary
+
+
+def test_web_posture_models_and_dast_settings_defaults() -> None:
+    from app.models import HeaderCheckResult, ScanJob, WebPostureSummary
+
+    hc = HeaderCheckResult(header="Strict-Transport-Security", status="pass", weight=20, deduction=0)
+    wp = WebPostureSummary(
+        target_url="https://example.com",
+        score=95,
+        grade="A",
+        https_enforced=True,
+        headers_passed=7,
+        headers_total=8,
+        header_checks=[hc],
+    )
+    job = ScanJob(scan_id="s1", repo_url="https://github.com/org/repo", web_posture=wp)
+    assert job.web_posture is not None
+    assert job.web_posture.grade == "A"
+
+    s = Settings()
+    assert s.ENABLE_DAST_SCAN is False
+    assert s.ENABLE_ACTIVE_DAST is False
+    assert s.DAST_ALLOWLIST_HOSTS == ""
+    assert s.DAST_TOOL == "auto"
+    assert s.DAST_TIMEOUT_SECONDS == 300
