@@ -636,6 +636,20 @@ async def _check_cors_redirect_and_paths(
     return findings
 
 
+def _detect_waf_challenge(status_code: int, headers_low: dict[str, str], body_text: str) -> str | None:
+    """Detect if an HTTP response is a Cloudflare or bot-management challenge page."""
+    if headers_low.get("cf-mitigated", "").strip().lower() == "challenge":
+        return "Cloudflare Managed Challenge (cf-mitigated: challenge)"
+    csp_low = headers_low.get("content-security-policy", "").lower()
+    if "cf-ray" in headers_low and "challenges.cloudflare.com" in csp_low:
+        return "Cloudflare Challenge (CSP challenges.cloudflare.com)"
+    if status_code in {403, 429, 503}:
+        body_low = (body_text or "")[:8192].lower()
+        if any(marker in body_low for marker in ("challenges.cloudflare.com", "__cf_chl_", "cf-challenge", "attention required! | cloudflare")):
+            return f"Cloudflare Challenge page (HTTP {status_code})"
+    return None
+
+
 async def probe_web_target(
     target_url: str | None,
     timeout: float = 8.0,
@@ -716,6 +730,21 @@ async def probe_web_target(
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, transport=http_transport) as client:
             resp = await _safe_get_with_redirects(client, clean_url)
             headers_low = {k.lower(): v for k, v in resp.headers.items()}
+            waf_reason = _detect_waf_challenge(resp.status_code, headers_low, resp.text)
+            if waf_reason:
+                warnings.append(
+                    f"WAF/Bot Challenge detected ({waf_reason}): target returned a challenge page instead of the origin app; whitelist scanner IP or scan staging/origin directly."
+                )
+                findings.append(
+                    Finding(
+                        layer="web",
+                        severity=Severity.MEDIUM,
+                        title="Web WAF Challenge: Target blocked scanner with Cloudflare/Bot Challenge",
+                        file_path=clean_url,
+                        evidence=waf_reason,
+                        remediation="Whitelist the scanner IP in Cloudflare WAF (Custom Rules -> Skip) or scan the staging/origin URL directly.",
+                    )
+                )
             hdr_findings, hdr_checks, hdr_deduction = _evaluate_bitsight_headers(headers_low, is_https, clean_url)
             findings.extend(hdr_findings)
 

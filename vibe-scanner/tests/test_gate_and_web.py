@@ -529,3 +529,42 @@ async def test_web_audits_async_mode_returns_running_and_completes(
         assert job_resp.status_code == 200
         assert job_resp.json()["status"] == "completed"
         assert job_resp.json()["gate_decision"]["decision"] == "BLOCKED"
+
+
+@pytest.mark.asyncio
+async def test_probe_web_target_detects_cloudflare_challenge(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+    from app.orchestrator import _build_tool_statuses
+    from app.scanners.web_probe import probe_web_target
+
+    monkeypatch.setattr("app.scanners.web_probe.validate_repo_url", lambda u: u)
+    monkeypatch.setattr("app.scanners.web_probe._check_tls_sync", lambda h, p, t: ("TLSv1.3", 90))
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            403,
+            headers={
+                "cf-ray": "abc123",
+                "cf-mitigated": "challenge",
+                "content-security-policy": "default-src 'none'; script-src https://challenges.cloudflare.com",
+            },
+            text="<html><title>Just a moment...</title></html>",
+        )
+
+    transport = httpx.MockTransport(_handler)
+    findings, warnings, posture = await probe_web_target("https://cf-protected.example.com", http_transport=transport)
+    assert posture is not None
+    assert any("WAF/Bot Challenge detected" in w for w in warnings)
+    assert any("Web WAF Challenge" in f.title for f in findings)
+
+    statuses = _build_tool_statuses(
+        findings,
+        warnings,
+        Settings(ENABLE_DAST_SCAN=True),
+        target_url="https://cf-protected.example.com",
+        enable_dast=True,
+    )
+    dast_st = next(s for s in statuses if s.name == "Automated DAST (ZAP / Nuclei)")
+    assert dast_st.status == "error"
+    assert "WAF/Bot Challenge detected" in dast_st.detail
+

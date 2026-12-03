@@ -116,7 +116,15 @@ def _build_tool_statuses(
         ),
         _gate_status(
             "Automated DAST (ZAP / Nuclei)",
-            ("dast nuclei error", "dast zap error", "dast nuclei timed out", "dast zap timed out"),
+            (
+                "dast nuclei error",
+                "dast zap error",
+                "dast ffuf error",
+                "dast nuclei timed out",
+                "dast zap timed out",
+                "dast ffuf timed out",
+                "waf/bot challenge detected",
+            ),
             dast_f,
             fail_if=any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in dast_f),
             skipped_reason=(
