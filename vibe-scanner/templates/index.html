@@ -677,6 +677,7 @@
                 <option value="auto" selected>DAST Tool: Auto</option>
                 <option value="nuclei">Nuclei</option>
                 <option value="zap">OWASP ZAP</option>
+                <option value="zap_playwright">OWASP ZAP + Playwright (SPA)</option>
                 <option value="ffuf">ffuf (Endpoint/Secret Fuzzer)</option>
                 <option value="both">Both (Nuclei + OWASP ZAP)</option>
                 <option value="all">All (Nuclei + ZAP + ffuf)</option>
@@ -743,6 +744,7 @@
                     <option value="auto" selected>Auto (Nuclei/ZAP/ffuf)</option>
                     <option value="nuclei">Nuclei</option>
                     <option value="zap">OWASP ZAP</option>
+                    <option value="zap_playwright">ZAP + Playwright (SPA)</option>
                     <option value="ffuf">ffuf (Fuzzer)</option>
                     <option value="both">Both (Nuclei + ZAP)</option>
                     <option value="all">All (Nuclei + ZAP + ffuf)</option>
@@ -1117,7 +1119,7 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
 
       const isWeb = (job.repo_url || "").startsWith("http") && job.repo_url === job.target_url;
       if (isWeb) {
-        const normStage = (job.stage === "dast_nuclei" || job.stage === "dast_zap" || job.stage === "dast_ffuf") ? "dast" : (job.stage || job.status);
+        const normStage = (job.stage === "dast_nuclei" || job.stage === "dast_zap" || job.stage === "dast_ffuf" || job.stage === "dast_zap_playwright") ? "dast" : (job.stage || job.status);
         const curIdx = WEB_STAGE_ORDER.indexOf(normStage);
         container.innerHTML = WEB_NODES.map((n) => {
           const nodeIdx = WEB_STAGE_ORDER.indexOf(n.key);
@@ -1128,6 +1130,7 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
           else if (curIdx === nodeIdx) { state = "active"; tag = "RUN"; }
           const sub = (n.key === "dast" && job.stage === "dast_nuclei") ? "Running Nuclei..." :
                       (n.key === "dast" && job.stage === "dast_zap") ? "Running OWASP ZAP..." :
+                      (n.key === "dast" && job.stage === "dast_zap_playwright") ? "Running ZAP + Playwright..." :
                       (n.key === "dast" && job.stage === "dast_ffuf") ? "Running ffuf Fuzzer..." : n.sub;
           return `<div class="flow-node ${state}"><div class="node-idx"><span>${n.num}</span><span>${tag}</span></div><div class="node-title">${n.title}</div><div class="node-sub">${sub}</div></div>`;
         }).join("");
@@ -1152,7 +1155,7 @@ ci-guardrails/gitlab/.gitlab-ci.vibe-guardrail.yml</div>
       renderFlowNodes(job);
 
       const isInfra = (job.repo_url || "").startsWith("infra://");
-      const stagePct = { queued: 5, cloning: 15, web_probe: 25, scanning: 40, dast: 60, dast_nuclei: 55, dast_ffuf: 60, dast_zap: 70, summarizing: 82, rendering: 92, completed: 100 };
+      const stagePct = { queued: 5, cloning: 15, web_probe: 25, scanning: 40, dast: 60, dast_nuclei: 55, dast_ffuf: 60, dast_zap: 70, dast_zap_playwright: 65, summarizing: 82, rendering: 92, completed: 100 };
       let pct = stagePct[job.stage || job.status] ?? 10;
       if (job.status === "running" && (job.stage === "scanning" || (job.stage || "").startsWith("dast")) && job.created_at) {
         const elapsed = Math.max(0, (Date.now() - Date.parse(job.created_at)) / 1000);

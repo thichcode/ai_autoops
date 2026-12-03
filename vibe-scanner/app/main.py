@@ -553,12 +553,16 @@ def create_app(
                 if dast_enabled:
                     pref = (payload.dast_tool or cfg.DAST_TOOL).strip().lower()
                     job.stage = (
-                        "dast_zap"
-                        if pref == "zap"
+                        "dast_zap_playwright"
+                        if pref == "zap_playwright"
                         else (
-                            "dast_ffuf"
-                            if pref == "ffuf"
-                            else ("dast_nuclei" if pref in {"nuclei", "both", "all"} else "dast")
+                            "dast_zap"
+                            if pref == "zap"
+                            else (
+                                "dast_ffuf"
+                                if pref == "ffuf"
+                                else ("dast_nuclei" if pref in {"nuclei", "both", "all"} else "dast")
+                            )
                         )
                     )
                     store.update_job(job)

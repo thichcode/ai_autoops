@@ -34,6 +34,8 @@ class Settings(BaseModel):
     DAST_ALLOWLIST_HOSTS: str = ""
     DAST_TOOL: str = "auto"
     DAST_TIMEOUT_SECONDS: int = 300
+    ZAP_DAEMON_URL: str = "http://zap:8080"
+    ZAP_API_KEY: str = ""
 
 
 @lru_cache(maxsize=1)
@@ -67,4 +69,6 @@ def get_settings() -> Settings:
         DAST_ALLOWLIST_HOSTS=os.getenv("DAST_ALLOWLIST_HOSTS", ""),
         DAST_TOOL=os.getenv("DAST_TOOL", "auto"),
         DAST_TIMEOUT_SECONDS=int(os.getenv("DAST_TIMEOUT_SECONDS", "300")),
+        ZAP_DAEMON_URL=os.getenv("ZAP_DAEMON_URL", "http://zap:8080"),
+        ZAP_API_KEY=os.getenv("ZAP_API_KEY", ""),
     )

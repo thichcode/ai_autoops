@@ -4,7 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    git curl ca-certificates gnupg \
+    git curl ca-certificates gnupg libatomic1 \
     libpango-1.0-0 libpangocairo-1.0-0 libgdk-pixbuf-2.0-0 libffi-dev shared-mime-info \
     && rm -rf /var/lib/apt/lists/*
 
@@ -37,7 +37,8 @@ RUN ARCH=$(dpkg --print-architecture) \
 
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt semgrep
+RUN pip install --no-cache-dir -r requirements.txt semgrep \
+    && playwright install --with-deps chromium
 
 # Install Nuclei (multi-arch DAST) and pre-fetch templates
 RUN ARCH=$(dpkg --print-architecture) \

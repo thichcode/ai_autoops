@@ -403,3 +403,72 @@ async def test_dast_all_runs_nuclei_zap_and_ffuf(monkeypatch: pytest.MonkeyPatch
     assert warnings == []
     assert len(findings) == 3
 
+
+@pytest.mark.asyncio
+async def test_dast_zap_playwright_crawls_and_parses_alerts(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    import types
+
+    monkeypatch.setattr("app.scanners.dast_scanner.validate_repo_url", lambda u: u)
+    visited: list[str] = []
+
+    class _FakePage:
+        async def goto(self, url: str, **kwargs) -> None:
+            visited.append(url)
+
+        async def eval_on_selector_all(self, selector: str, expr: str) -> list[str]:
+            return ["https://example.com/dashboard", "https://example.com/logout", "https://other.com/ext"]
+
+    class _FakeContext:
+        async def new_page(self) -> _FakePage:
+            return _FakePage()
+
+        async def close(self) -> None:
+            return None
+
+    class _FakeBrowser:
+        async def new_context(self, **kwargs) -> _FakeContext:
+            return _FakeContext()
+
+        async def close(self) -> None:
+            return None
+
+    class _FakeChromium:
+        async def launch(self, **kwargs) -> _FakeBrowser:
+            return _FakeBrowser()
+
+    class _FakePlaywrightCM:
+        async def __aenter__(self):
+            return types.SimpleNamespace(chromium=_FakeChromium())
+
+        async def __aexit__(self, *args) -> None:
+            return None
+
+    class _FakeZAPv2:
+        def __init__(self, **kwargs) -> None:
+            self.core = types.SimpleNamespace(
+                new_session=lambda name, overwrite: None,
+                alerts=lambda baseurl: [
+                    {"alert": "Missing CSP", "risk": "Medium", "url": "https://example.com/dashboard", "solution": "Add CSP"},
+                    {"alert": "SQL Injection", "risk": "High", "url": "https://example.com/api", "solution": "Use params"},
+                    {"alert": "Info Noise", "risk": "Informational", "url": "https://example.com"},
+                ],
+            )
+            self.pscan = types.SimpleNamespace(records_to_scan="0")
+
+    monkeypatch.setitem(sys.modules, "playwright.async_api", types.SimpleNamespace(async_playwright=lambda: _FakePlaywrightCM()))
+    monkeypatch.setitem(sys.modules, "playwright", types.SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "zapv2", types.SimpleNamespace(ZAPv2=_FakeZAPv2))
+
+    findings, warnings = await scan_dast(
+        "https://example.com",
+        Settings(ENABLE_DAST_SCAN=True, DAST_TOOL="zap_playwright", ZAP_DAEMON_URL="http://zap:8080"),
+    )
+    assert warnings == []
+    assert visited == ["https://example.com", "https://example.com/dashboard"]
+    assert len(findings) == 2
+    assert findings[0].severity.value == "medium"
+    assert findings[1].severity.value == "high"
+    assert "ZAP+Playwright" in findings[0].title
+
+

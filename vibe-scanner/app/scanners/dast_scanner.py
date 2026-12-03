@@ -324,6 +324,105 @@ async def _run_ffuf(
             return [], [f"DAST ffuf error: {exc}"]
 
 
+async def _run_zap_playwright(
+    clean_url: str,
+    settings: Settings,
+    active_mode: bool,
+    timeout: int,
+) -> tuple[list[Finding], list[str]]:
+    """Crawl SPA with Playwright Chromium through ZAP daemon proxy, then collect passive/active alerts."""
+    try:
+        from playwright.async_api import async_playwright
+        from zapv2 import ZAPv2
+    except ImportError as exc:
+        return [], [f"DAST zap_playwright skipped: missing dependency ({exc})"]
+
+    zap_url = (settings.ZAP_DAEMON_URL or "http://zap:8080").rstrip("/")
+    zap = ZAPv2(apikey=settings.ZAP_API_KEY or None, proxies={"http": zap_url, "https": zap_url})
+    parsed_base = urlparse(clean_url)
+    base_host = (parsed_base.hostname or "").lower()
+
+    try:
+        await asyncio.to_thread(zap.core.new_session, "vibe_pw_session", True)
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(
+                headless=True,
+                proxy={"server": zap_url},
+                args=["--ignore-certificate-errors", "--no-sandbox", "--disable-dev-shm-usage"],
+            )
+            context = await browser.new_context(ignore_https_errors=True)
+            page = await context.new_page()
+            await page.goto(clean_url, wait_until="networkidle", timeout=min(30000, timeout * 1000))
+
+            hrefs = await page.eval_on_selector_all(
+                "a[href]",
+                "els => els.map(e => e.href).filter(Boolean)",
+            )
+            seen = {clean_url.rstrip("/")}
+            to_visit: list[str] = []
+            for h in hrefs:
+                hp = urlparse(str(h))
+                if hp.scheme in {"http", "https"} and (hp.hostname or "").lower() == base_host:
+                    norm = str(h).split("#", 1)[0].rstrip("/")
+                    if norm and norm not in seen and "logout" not in norm.lower():
+                        seen.add(norm)
+                        to_visit.append(norm)
+                        if len(to_visit) >= 8:
+                            break
+
+            for sub_url in to_visit:
+                try:
+                    await page.goto(sub_url, wait_until="networkidle", timeout=15000)
+                except Exception:  # noqa: BLE001
+                    continue
+
+            await context.close()
+            await browser.close()
+
+        deadline = asyncio.get_running_loop().time() + timeout
+        while int(await asyncio.to_thread(lambda: zap.pscan.records_to_scan)) > 0:
+            if asyncio.get_running_loop().time() > deadline:
+                break
+            await asyncio.sleep(2)
+
+        if active_mode:
+            urls = await asyncio.to_thread(zap.core.urls, clean_url)
+            if urls:
+                await asyncio.to_thread(zap.ascan.exclude_from_scan, f"{clean_url.rstrip('/')}.*logout.*")
+                scan_id = await asyncio.to_thread(zap.ascan.scan, clean_url, True)
+                while int(await asyncio.to_thread(zap.ascan.status, scan_id)) < 100:
+                    if asyncio.get_running_loop().time() > deadline:
+                        return [], [f"DAST zap_playwright timed out after {timeout}s"]
+                    await asyncio.sleep(3)
+
+        alerts = await asyncio.to_thread(zap.core.alerts, clean_url)
+    except Exception as exc:  # noqa: BLE001
+        return [], [f"DAST zap_playwright error: {exc}"]
+
+    findings: list[Finding] = []
+    for alert in alerts or []:
+        if not isinstance(alert, dict):
+            continue
+        risk = str(alert.get("risk") or "").strip().lower()
+        if risk not in {"high", "medium", "critical"}:
+            continue
+        sev = Severity.CRITICAL if risk == "critical" else (Severity.HIGH if risk == "high" else Severity.MEDIUM)
+        name = str(alert.get("alert") or alert.get("name") or "ZAP Alert")
+        uri = str(alert.get("url") or clean_url)
+        solution = str(alert.get("solution") or "Remediate the reported OWASP ZAP alert.")
+        findings.append(
+            Finding(
+                layer="dast",
+                severity=sev,
+                title=f"DAST (ZAP+Playwright): {name}",
+                file_path=uri,
+                evidence=f"risk={risk}",
+                remediation=solution,
+            )
+        )
+    return findings, []
+
+
 async def scan_dast(
     target_url: str | None,
     settings: Settings,
@@ -362,6 +461,10 @@ async def scan_dast(
 
     exec_fn = runner or _default_runner
     timeout = settings.DAST_TIMEOUT_SECONDS
+
+    if pref == "zap_playwright":
+        zf, zw = await _run_zap_playwright(clean_url, settings, active_mode, timeout)
+        return zf, [*warnings, *zw]
 
     if pref == "ffuf":
         if not ffuf_bin:
