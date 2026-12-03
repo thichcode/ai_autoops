@@ -49,8 +49,16 @@ RUN ARCH=$(dpkg --print-architecture) \
     && rm -rf /tmp/nuclei.zip /tmp/nuclei-bin \
     && nuclei -ut -silent || true
 
+# Install ffuf (multi-arch CLI web fuzzer)
+RUN ARCH=$(dpkg --print-architecture) \
+    && FF_ARCH=$([ "$ARCH" = "arm64" ] && echo "arm64" || echo "amd64") \
+    && curl -sSfL "https://github.com/ffuf/ffuf/releases/download/v2.1.0/ffuf_2.1.0_linux_${FF_ARCH}.tar.gz" \
+    | tar -xz -C /usr/local/bin ffuf \
+    && chmod +x /usr/local/bin/ffuf
+
 COPY app ./app
 COPY templates ./templates
+COPY wordlists ./wordlists
 
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

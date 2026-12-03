@@ -294,3 +294,112 @@ async def test_dast_zap_uses_docker_fallback_when_cli_missing(monkeypatch: pytes
     assert "ZAP Docker" in findings[0].title
     assert recorded[0][0] == "/usr/bin/docker"
     assert "ghcr.io/zaproxy/zaproxy:stable" in recorded[0]
+
+
+@pytest.mark.asyncio
+async def test_dast_ffuf_parses_json_and_maps_severity(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.scanners.dast_scanner.validate_repo_url", lambda u: u)
+    monkeypatch.setattr(
+        "app.scanners.dast_scanner.shutil.which",
+        lambda name: "/usr/bin/ffuf" if name == "ffuf" else None,
+    )
+    recorded: list[list[str]] = []
+
+    async def _fake_runner(cmd: list[str], timeout: int) -> tuple[int, str, str]:
+        recorded.append(cmd)
+        o_idx = cmd.index("-o")
+        out_path = Path(cmd[o_idx + 1])
+        out_path.write_text(
+            json.dumps(
+                {
+                    "results": [
+                        {"input": {"FUZZ": ".env"}, "status": 200, "length": 128, "url": "https://example.com/.env"},
+                        {"input": {"FUZZ": "swagger.json"}, "status": 200, "length": 4096, "url": "https://example.com/swagger.json"},
+                        {"input": {"FUZZ": "admin"}, "status": 200, "length": 2048, "url": "https://example.com/admin"},
+                        {"input": {"FUZZ": "robots.txt"}, "status": 200, "length": 42, "url": "https://example.com/robots.txt"},
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        return 0, "", ""
+
+    findings, warnings = await scan_dast(
+        "https://example.com",
+        Settings(ENABLE_DAST_SCAN=True, DAST_TOOL="ffuf"),
+        runner=_fake_runner,
+    )
+    assert warnings == []
+    assert len(findings) == 3
+    assert findings[0].severity.value == "critical"
+    assert ".env" in findings[0].title
+    assert findings[1].severity.value == "high"
+    assert "swagger.json" in findings[1].title
+    assert findings[2].severity.value == "medium"
+    assert "-rate" in recorded[0]
+
+
+@pytest.mark.asyncio
+async def test_dast_ffuf_filters_spa_soft_404(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.scanners.dast_scanner.validate_repo_url", lambda u: u)
+    monkeypatch.setattr(
+        "app.scanners.dast_scanner.shutil.which",
+        lambda name: "/usr/bin/ffuf" if name == "ffuf" else None,
+    )
+
+    async def _fake_runner(cmd: list[str], timeout: int) -> tuple[int, str, str]:
+        out_path = Path(cmd[cmd.index("-o") + 1])
+        spa_results = [
+            {"input": {"FUZZ": p}, "status": 200, "length": 1520, "url": f"https://example.com/{p}"}
+            for p in [".env", ".git/HEAD", "admin", "metrics", "graphql"]
+        ]
+        spa_results.append({"input": {"FUZZ": "backup.sql"}, "status": 200, "length": 99999, "url": "https://example.com/backup.sql"})
+        out_path.write_text(json.dumps({"results": spa_results}), encoding="utf-8")
+        return 0, "", ""
+
+    findings, warnings = await scan_dast(
+        "https://example.com",
+        Settings(ENABLE_DAST_SCAN=True, DAST_TOOL="ffuf"),
+        runner=_fake_runner,
+    )
+    assert warnings == []
+    assert len(findings) == 1
+    assert "backup.sql" in findings[0].title
+
+
+@pytest.mark.asyncio
+async def test_dast_all_runs_nuclei_zap_and_ffuf(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.scanners.dast_scanner.validate_repo_url", lambda u: u)
+    monkeypatch.setattr(
+        "app.scanners.dast_scanner.shutil.which",
+        lambda name: f"/usr/bin/{name}" if name in {"nuclei", "zap-baseline.py", "ffuf"} else None,
+    )
+    order: list[str] = []
+
+    async def _fake_runner(cmd: list[str], timeout: int) -> tuple[int, str, str]:
+        if "nuclei" in cmd[0]:
+            order.append("nuclei")
+            return 0, json.dumps({"template-id": "n1", "matched-at": "https://example.com", "info": {"name": "N1", "severity": "medium"}}), ""
+        if "ffuf" in cmd[0]:
+            order.append("ffuf")
+            Path(cmd[cmd.index("-o") + 1]).write_text(
+                json.dumps({"results": [{"input": {"FUZZ": ".env"}, "status": 200, "length": 88}]}),
+                encoding="utf-8",
+            )
+            return 0, "", ""
+        order.append("zap")
+        Path(cmd[cmd.index("-J") + 1]).write_text(
+            json.dumps({"site": [{"alerts": [{"alert": "Z1", "riskcode": "2", "instances": [{"uri": "https://example.com"}]}]}]}),
+            encoding="utf-8",
+        )
+        return 2, "", ""
+
+    findings, warnings = await scan_dast(
+        "https://example.com",
+        Settings(ENABLE_DAST_SCAN=True, DAST_TOOL="all"),
+        runner=_fake_runner,
+    )
+    assert order == ["nuclei", "zap", "ffuf"]
+    assert warnings == []
+    assert len(findings) == 3
+

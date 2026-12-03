@@ -552,7 +552,15 @@ def create_app(
                 dast_enabled = cfg.ENABLE_DAST_SCAN if payload.enable_dast is None else payload.enable_dast
                 if dast_enabled:
                     pref = (payload.dast_tool or cfg.DAST_TOOL).strip().lower()
-                    job.stage = "dast_zap" if pref == "zap" else ("dast_nuclei" if pref in {"nuclei", "both"} else "dast")
+                    job.stage = (
+                        "dast_zap"
+                        if pref == "zap"
+                        else (
+                            "dast_ffuf"
+                            if pref == "ffuf"
+                            else ("dast_nuclei" if pref in {"nuclei", "both", "all"} else "dast")
+                        )
+                    )
                     store.update_job(job)
 
                 dast_f, dast_w = await scan_dast(
