@@ -650,6 +650,55 @@ def _detect_waf_challenge(status_code: int, headers_low: dict[str, str], body_te
     return None
 
 
+async def _check_openapi_contract(client: httpx.AsyncClient, clean_url: str, parsed) -> list[Finding]:
+    """Check if /openapi.json is exposed and inspect sensitive routes for missing security."""
+    findings: list[Finding] = []
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    try:
+        r = await client.get(f"{origin}/openapi.json")
+        if r.status_code != 200:
+            return []
+        spec = r.json()
+        if not isinstance(spec, dict) or "paths" not in spec:
+            return []
+        findings.append(
+            Finding(
+                layer="web",
+                severity=Severity.MEDIUM,
+                title="API Posture: OpenAPI specification (/openapi.json) is publicly accessible",
+                file_path=f"{origin}/openapi.json",
+                evidence=f"paths={len(spec.get('paths') or {})}",
+                remediation="Disable or restrict /openapi.json and /docs in production environments.",
+            )
+        )
+        global_sec = bool(spec.get("security"))
+        unauth_sensitive: list[str] = []
+        for path, methods in (spec.get("paths") or {}).items():
+            if not any(tok in str(path).lower() for tok in ("/admin", "/users", "/internal", "/debug", "/config")):
+                continue
+            if not isinstance(methods, dict):
+                continue
+            for m_name, op in methods.items():
+                if m_name.lower() in {"get", "post", "put", "patch", "delete"} and isinstance(op, dict):
+                    op_sec = op.get("security")
+                    if op_sec == [] or (op_sec is None and not global_sec):
+                        unauth_sensitive.append(f"{m_name.upper()} {path}")
+        if unauth_sensitive:
+            findings.append(
+                Finding(
+                    layer="web",
+                    severity=Severity.HIGH,
+                    title="API Contract: Sensitive OpenAPI endpoint(s) lack declared security scheme",
+                    file_path=f"{origin}/openapi.json",
+                    evidence=", ".join(unauth_sensitive[:8]),
+                    remediation="Enforce authentication (Bearer/OIDC/Session) on sensitive API endpoints.",
+                )
+            )
+    except Exception:  # noqa: BLE001
+        pass
+    return findings
+
+
 async def probe_web_target(
     target_url: str | None,
     timeout: float = 8.0,
@@ -754,6 +803,8 @@ async def probe_web_target(
 
             posture_findings = await _check_cors_redirect_and_paths(client, clean_url, parsed)
             findings.extend(posture_findings)
+            openapi_findings = await _check_openapi_contract(client, clean_url, parsed)
+            findings.extend(openapi_findings)
 
             total_score = max(0, 100 - hdr_deduction - cookie_deduction - extra_deduction)
             passed_count = sum(1 for c in hdr_checks if c.status == "pass")

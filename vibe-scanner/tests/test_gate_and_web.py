@@ -285,6 +285,67 @@ def test_cis_catalog_rules_override_enabled_and_severity(tmp_path: Path) -> None
     assert "catalog 2.0.test" in summary.executive_summary
 
 
+@pytest.mark.asyncio
+async def test_scan_iac_detects_terraform_and_k8s_misconfigs(tmp_path: Path) -> None:
+    from app.scanners.iac_audit import scan_iac
+
+    (tmp_path / "main.tf").write_text('resource "aws_s3_bucket" "b" { acl = "public-read" }\n', encoding="utf-8")
+    (tmp_path / "deploy.yaml").write_text(
+        "apiVersion: apps/v1\nkind: Deployment\nspec:\n  template:\n    spec:\n      containers:\n      - name: app\n        securityContext:\n          privileged: true\n",
+        encoding="utf-8",
+    )
+    findings, warnings, present = await scan_iac(tmp_path)
+    assert present is True
+    assert warnings == []
+    titles = [f.title for f in findings]
+    assert any("Public S3 bucket ACL" in t for t in titles)
+    assert any("Privileged container" in t for t in titles)
+
+
+def test_evaluate_live_database_security_checks() -> None:
+    from app.infra_audit import InfraEvidence, evaluate_infra_evidence
+
+    ev = InfraEvidence(
+        os_type="linux",
+        hostname="db-vm",
+        aslr="2",
+        tcp_syncookies="1",
+        sshd_readable=True,
+        sshd_config="permitrootlogin no\npasswordauthentication no",
+        fail2ban_active="active",
+        docker_present=False,
+        db_postgres_detected=True,
+        db_postgres_ssl=False,
+        db_postgres_trust_auth=True,
+        db_redis_detected=True,
+        db_redis_requirepass=False,
+    )
+    findings, statuses, summary = evaluate_infra_evidence(ev)
+    assert summary.critical_count == 2  # pg trust + redis no requirepass
+    assert summary.high_count == 1  # pg ssl off
+    db_status = next(s for s in statuses if s.name == "Database Security Hardening")
+    assert db_status.status == "fail"
+    assert db_status.findings_count == 3
+
+
+@pytest.mark.asyncio
+async def test_web_probe_detects_exposed_unauth_openapi(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.scanners.web_probe.validate_repo_url", lambda url: url)
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/openapi.json":
+            return httpx.Response(
+                200,
+                json={"openapi": "3.0.0", "paths": {"/admin/users": {"get": {"summary": "list"}}}},
+            )
+        return httpx.Response(200, text="ok", headers={})
+
+    findings, _, _ = await probe_web_target("https://app.example.com", http_transport=httpx.MockTransport(handler))
+    titles = [f.title for f in findings]
+    assert any("OpenAPI specification" in t for t in titles)
+    assert any("Sensitive OpenAPI endpoint" in t for t in titles)
+
+
 def test_web_posture_models_and_dast_settings_defaults() -> None:
     from app.models import HeaderCheckResult, ScanJob, WebPostureSummary
 

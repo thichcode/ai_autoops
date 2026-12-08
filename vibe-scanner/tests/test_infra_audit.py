@@ -26,7 +26,9 @@ def test_evaluate_infra_evidence_detects_os_docker_and_k8s_issues() -> None:
     assert summary.high_count >= 6  # ASLR, PasswordAuth, privileged, k8s netpol, k8s root, k8s rbac, k8s ingress
     assert summary.medium_count >= 2  # fail2ban, k8s limits
     assert len(findings) >= 10
-    assert all(s.status == "fail" for s in statuses)
+    assert all(s.status == "fail" for s in statuses[:3])
+    assert statuses[3].name == "Database Security Hardening"
+    assert statuses[3].status == "skipped"
 
 
 def test_evaluate_windows_cis_evidence() -> None:

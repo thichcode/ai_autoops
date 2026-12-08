@@ -4,9 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Vibe-Audit Kit — Production Security Audit Report</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: #faf9f6;
@@ -34,239 +31,272 @@
     }
     * { box-sizing: border-box; }
     body {
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      font-family: "Inter", "DejaVu Sans", Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      max-width: 1080px;
+      max-width: 980px;
       margin: 0 auto;
-      padding: 28px 20px 56px;
-      font-size: 14px;
-      line-height: 1.55;
-      -webkit-font-smoothing: antialiased;
+      padding: 24px 18px 48px;
+      font-size: 13px;
+      line-height: 1.5;
     }
     h1, h2, h3 {
-      font-family: "Space Grotesk", "Inter", Arial, sans-serif;
+      font-family: "Space Grotesk", "DejaVu Sans", Arial, sans-serif;
       color: var(--text);
-      letter-spacing: -0.02em;
       margin-top: 0;
     }
-    h1 { font-size: 22px; margin-bottom: 2px; }
+    h1 { font-size: 20px; margin-bottom: 2px; }
     h2 {
-      font-size: 16px;
-      margin: 26px 0 12px;
-      padding-bottom: 6px;
+      font-size: 15px;
+      margin: 22px 0 10px;
+      padding-bottom: 5px;
       border-bottom: 1px solid var(--border);
+      page-break-after: avoid;
     }
-    h3 { font-size: 14px; margin: 16px 0 8px; color: var(--text-2); }
+    h3 { font-size: 13px; margin: 12px 0 6px; color: var(--text-2); }
     code, .mono {
-      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
+      font-family: "JetBrains Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+      font-size: 11px;
+      overflow-wrap: anywhere;
+      word-wrap: break-word;
+      word-break: break-all;
     }
     code {
       background: var(--code-bg);
-      padding: 2px 6px;
-      border-radius: 4px;
+      padding: 1px 4px;
+      border-radius: 3px;
       border: 1px solid var(--border);
-      word-break: break-all;
     }
 
     .report-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 16px;
-      flex-wrap: wrap;
-      margin-bottom: 18px;
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+      margin-bottom: 16px;
     }
-    .brand-row { display: flex; align-items: center; gap: 12px; }
+    .header-left {
+      display: table-cell;
+      vertical-align: middle;
+      width: 72%;
+    }
+    .header-right {
+      display: table-cell;
+      vertical-align: middle;
+      text-align: right;
+      width: 28%;
+    }
     .brand-mark {
-      width: 38px;
-      height: 38px;
-      border-radius: 9px;
+      display: inline-block;
+      width: 32px;
+      height: 32px;
+      line-height: 32px;
+      text-align: center;
+      border-radius: 7px;
       background: var(--accent);
       color: #ffffff;
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
+      font-weight: 700;
+      font-size: 14px;
+      vertical-align: middle;
+      margin-right: 10px;
+    }
+    .brand-text {
+      display: inline-block;
+      vertical-align: middle;
     }
     .brand-sub {
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.05em;
       color: var(--muted);
     }
 
-    .meta-grid {
+    .meta-box {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px 18px;
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 10px 18px;
-      margin-bottom: 20px;
-      font-size: 13px;
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
     }
-    .meta-item strong {
+    .meta-table {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: collapse;
+    }
+    .meta-table td {
+      border: none;
+      padding: 4px 8px 4px 0;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+      word-wrap: break-word;
+    }
+    .meta-label {
       display: block;
-      font-size: 11px;
+      font-size: 10px;
+      font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: var(--muted);
-      margin-bottom: 2px;
+      margin-bottom: 1px;
     }
 
-    .cards {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px;
-      margin-bottom: 20px;
-      font-variant-numeric: tabular-nums;
+    .cards-table {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 8px 0;
+      margin: 0 0 18px;
     }
-    .card {
+    .card-cell {
+      width: 33.33%;
       background: var(--surface);
       border: 1px solid var(--border);
       border-left-width: 4px;
-      border-radius: 10px;
-      padding: 14px 16px;
-      break-inside: avoid;
+      border-radius: 8px;
+      padding: 10px 12px;
+      vertical-align: top;
     }
-    .card.critical { border-left-color: var(--critical); background: var(--critical-soft); }
-    .card.high { border-left-color: var(--high); background: var(--high-soft); }
-    .card.medium { border-left-color: var(--medium); background: var(--medium-soft); }
-    .card .num { font-size: 26px; font-weight: 700; line-height: 1.15; }
-    .card.critical .num { color: var(--critical); }
-    .card.high .num { color: var(--high); }
-    .card.medium .num { color: var(--medium); }
-    .card .lbl { font-size: 12px; font-weight: 600; color: var(--text-2); margin-top: 2px; }
+    .card-cell.critical { border-left-color: var(--critical); background: var(--critical-soft); }
+    .card-cell.high { border-left-color: var(--high); background: var(--high-soft); }
+    .card-cell.medium { border-left-color: var(--medium); background: var(--medium-soft); }
+    .card-num { font-size: 22px; font-weight: 700; line-height: 1.15; }
+    .card-cell.critical .card-num { color: var(--critical); }
+    .card-cell.high .card-num { color: var(--high); }
+    .card-cell.medium .card-num { color: var(--medium); }
+    .card-lbl { font-size: 11px; font-weight: 600; color: var(--text-2); margin-top: 2px; }
 
     .summary-box {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 16px 18px;
-      margin-bottom: 16px;
-      break-inside: avoid;
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      page-break-inside: avoid;
     }
-    .summary-box p { margin: 0 0 10px; color: var(--text-2); }
-    .summary-box ul { margin: 4px 0 12px; padding-left: 20px; color: var(--text-2); }
-    .summary-box li { margin-bottom: 4px; }
+    .summary-box p { margin: 0 0 8px; color: var(--text-2); }
+    .summary-box ul { margin: 4px 0 8px; padding-left: 18px; color: var(--text-2); }
+    .summary-box li { margin-bottom: 3px; }
 
     .table-wrap {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      overflow: hidden;
-      margin-top: 10px;
+      border-radius: 8px;
+      margin-top: 8px;
     }
-    table {
+    table.data-table {
       width: 100%;
+      table-layout: fixed;
       border-collapse: collapse;
-      font-size: 13px;
-      font-variant-numeric: tabular-nums;
+      font-size: 11.5px;
     }
-    th, td {
+    table.data-table th,
+    table.data-table td {
       border-bottom: 1px solid var(--border);
-      padding: 10px 12px;
+      padding: 7px 8px;
       text-align: left;
       vertical-align: top;
+      overflow-wrap: anywhere;
+      word-wrap: break-word;
       word-break: break-word;
     }
-    th {
+    table.data-table th {
       background: var(--surface-2);
       color: var(--muted);
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-    tbody tr:last-child td { border-bottom: none; }
-    tbody tr { break-inside: avoid; }
-
-    .badge {
-      display: inline-block;
-      padding: 3px 8px;
-      border-radius: 6px;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.03em;
+    }
+    table.data-table tbody tr:last-child td { border-bottom: none; }
+    table.data-table tr { page-break-inside: avoid; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
       white-space: nowrap;
     }
     .status-pass { background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok-border); }
     .status-warn { background: var(--medium-soft); color: var(--medium); border: 1px solid var(--medium-border); }
-    .status-fail, .status-failed, .critical-badge { background: var(--critical-soft); color: var(--critical); border: 1px solid var(--critical-border); }
-    .status-error, .high-badge { background: var(--high-soft); color: var(--high); border: 1px solid var(--high-border); }
-    .status-skipped, .medium-badge { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border-strong); }
+    .status-fail, .status-failed { background: var(--critical-soft); color: var(--critical); border: 1px solid var(--critical-border); }
+    .status-error { background: var(--high-soft); color: var(--high); border: 1px solid var(--high-border); }
+    .status-skipped { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border-strong); }
     .badge.critical { background: var(--critical-soft); color: var(--critical); border: 1px solid var(--critical-border); }
     .badge.high { background: var(--high-soft); color: var(--high); border: 1px solid var(--high-border); }
     .badge.medium { background: var(--medium-soft); color: var(--medium); border: 1px solid var(--medium-border); }
     .badge.low, .badge.info { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
 
-    @page { size: A4; margin: 14mm; }
+    @page { size: A4; margin: 12mm; }
     @media print {
-      body { background: #ffffff; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .meta-grid, .summary-box, .table-wrap, .card { box-shadow: none; }
+      body { background: #ffffff; max-width: 100%; padding: 0; }
     }
   </style>
 </head>
 <body>
   <header class="report-header">
-    <div class="brand-row">
-      <div class="brand-mark" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-          <path d="m9 12 2 2 4-4"></path>
-        </svg>
-      </div>
-      <div>
+    <div class="header-left">
+      <span class="brand-mark">VA</span>
+      <div class="brand-text">
         <h1>Production Risk Assessment Report</h1>
         <div class="brand-sub">Vibe-Audit Kit · Executive Security Dossier</div>
       </div>
     </div>
-    {% if job.gate_decision %}
-    <div>
-      <span class="badge status-{{ 'pass' if job.gate_decision.decision == 'PASS' else 'fail' }}" style="font-size:12px;padding:5px 12px;">
+    <div class="header-right">
+      {% if job.gate_decision %}
+      <span class="badge status-{{ 'pass' if job.gate_decision.decision == 'PASS' else 'fail' }}" style="font-size:11px;padding:4px 10px;">
         Release Gate: {{ job.gate_decision.decision }}
       </span>
+      {% endif %}
     </div>
-    {% endif %}
   </header>
 
-  <section class="meta-grid">
-    <div class="meta-item">
-      <strong>Repository / Target</strong>
-      <span class="mono">{{ job.repo_url }}</span>
-    </div>
-    {% if job.client_name %}
-    <div class="meta-item">
-      <strong>Client / Project</strong>
-      <span>{{ job.client_name }}</span>
-    </div>
-    {% endif %}
-    <div class="meta-item">
-      <strong>Assurance Profile</strong>
-      <span>{{ job.profile.value if job.profile else "STANDARD" }}</span>
-    </div>
-    <div class="meta-item">
-      <strong>Scan ID &amp; Timestamp</strong>
-      <span class="mono">{{ job.scan_id }} · {{ job.created_at }}</span>
-    </div>
-    {% if job.gate_decision and job.gate_decision.evidence_manifest_sha256 %}
-    <div class="meta-item" style="grid-column: 1 / -1;">
-      <strong>Evidence Manifest SHA-256</strong>
-      <code>{{ job.gate_decision.evidence_manifest_sha256 }}</code>
-    </div>
-    {% endif %}
+  <section class="meta-box">
+    <table class="meta-table">
+      <colgroup><col style="width:55%"/><col style="width:45%"/></colgroup>
+      <tr>
+        <td>
+          <span class="meta-label">Repository / Target</span>
+          <span class="mono">{{ job.repo_url }}</span>
+        </td>
+        <td>
+          <span class="meta-label">Assurance Profile</span>
+          <span>{{ job.profile.value if job.profile else "STANDARD" }}</span>
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <span class="meta-label">Scan ID &amp; Timestamp</span>
+          <span class="mono">{{ job.scan_id }} · {{ job.created_at }}</span>
+        </td>
+        <td>
+          {% if job.client_name %}
+          <span class="meta-label">Client / Project</span>
+          <span>{{ job.client_name }}</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% if job.gate_decision and job.gate_decision.evidence_manifest_sha256 %}
+      <tr>
+        <td colspan="2">
+          <span class="meta-label">Evidence Manifest SHA-256</span>
+          <code>{{ job.gate_decision.evidence_manifest_sha256 }}</code>
+        </td>
+      </tr>
+      {% endif %}
+    </table>
   </section>
 
   {% if job.summary %}
-  <div class="cards">
-    <div class="card critical"><div class="num">{{ job.summary.critical_count }}</div><div class="lbl">Critical Findings</div></div>
-    <div class="card high"><div class="num">{{ job.summary.high_count }}</div><div class="lbl">High Findings</div></div>
-    <div class="card medium"><div class="num">{{ job.summary.medium_count }}</div><div class="lbl">Medium Findings</div></div>
-  </div>
+  <table class="cards-table">
+    <tr>
+      <td class="card-cell critical"><div class="card-num">{{ job.summary.critical_count }}</div><div class="card-lbl">Critical Findings</div></td>
+      <td class="card-cell high"><div class="card-num">{{ job.summary.high_count }}</div><div class="card-lbl">High Findings</div></td>
+      <td class="card-cell medium"><div class="card-num">{{ job.summary.medium_count }}</div><div class="card-lbl">Medium Findings</div></td>
+    </tr>
+  </table>
 
   <h2>1. Executive Summary</h2>
   <div class="summary-box">
@@ -281,7 +311,13 @@
   {% if job.tool_statuses %}
   <h2>2. Scan Coverage &amp; Tool Status</h2>
   <div class="table-wrap">
-    <table>
+    <table class="data-table">
+      <colgroup>
+        <col style="width:24%"/>
+        <col style="width:14%"/>
+        <col style="width:10%"/>
+        <col style="width:52%"/>
+      </colgroup>
       <thead>
         <tr><th>Tool</th><th>Status</th><th>Findings</th><th>Notes</th></tr>
       </thead>
@@ -301,14 +337,25 @@
 
   {% if job.web_posture %}
   <h2>BitSight Web Security Header Audit</h2>
-  <div class="meta-grid">
-    <div class="meta-item"><strong>Target</strong><span class="mono">{{ job.web_posture.target_url }}</span></div>
-    <div class="meta-item"><strong>Grade</strong><span class="badge {% if job.web_posture.grade in ['A', 'B'] %}status-pass{% else %}status-fail{% endif %}">{{ job.web_posture.grade }}</span></div>
-    <div class="meta-item"><strong>Score</strong><span class="mono">{{ job.web_posture.score }}/100</span></div>
-    <div class="meta-item"><strong>Headers Passed</strong><span class="mono">{{ job.web_posture.headers_passed }}/{{ job.web_posture.headers_total }}</span></div>
+  <div class="meta-box">
+    <table class="meta-table">
+      <colgroup><col style="width:40%"/><col style="width:20%"/><col style="width:20%"/><col style="width:20%"/></colgroup>
+      <tr>
+        <td><span class="meta-label">Target</span><span class="mono">{{ job.web_posture.target_url }}</span></td>
+        <td><span class="meta-label">Grade</span><span class="badge {% if job.web_posture.grade in ['A', 'B'] %}status-pass{% else %}status-fail{% endif %}">{{ job.web_posture.grade }}</span></td>
+        <td><span class="meta-label">Score</span><span class="mono">{{ job.web_posture.score }}/100</span></td>
+        <td><span class="meta-label">Headers Passed</span><span class="mono">{{ job.web_posture.headers_passed }}/{{ job.web_posture.headers_total }}</span></td>
+      </tr>
+    </table>
   </div>
   <div class="table-wrap">
-    <table>
+    <table class="data-table">
+      <colgroup>
+        <col style="width:22%"/>
+        <col style="width:10%"/>
+        <col style="width:36%"/>
+        <col style="width:32%"/>
+      </colgroup>
       <thead>
         <tr><th>Header</th><th>Status</th><th>Observed</th><th>Recommendation</th></tr>
       </thead>
@@ -328,7 +375,14 @@
 
   <h2>3. Technical Findings ({{ job.findings | length }})</h2>
   <div class="table-wrap">
-    <table>
+    <table class="data-table">
+      <colgroup>
+        <col style="width:11%"/>
+        <col style="width:10%"/>
+        <col style="width:34%"/>
+        <col style="width:21%"/>
+        <col style="width:24%"/>
+      </colgroup>
       <thead>
         <tr><th>Severity</th><th>Layer</th><th>Title &amp; Remediation</th><th>Location</th><th>Masked Evidence</th></tr>
       </thead>

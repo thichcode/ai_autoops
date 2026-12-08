@@ -14,6 +14,7 @@ from app.report import render_report_html, render_report_pdf
 from app.scanners.baas_probe import probe_baas
 from app.scanners.container import scan_container
 from app.scanners.dast_scanner import scan_dast
+from app.scanners.iac_audit import scan_iac
 from app.scanners.sast_deps import scan_sast_and_deps
 from app.scanners.secrets import scan_secrets
 from app.scanners.sonar import scan_sonar
@@ -27,6 +28,7 @@ def _build_tool_statuses(
     settings: Settings,
     target_url: str | None = None,
     enable_dast: bool | None = None,
+    iac_present: bool = True,
 ) -> list[ToolStatus]:
     def _warn_for(prefixes: tuple[str, ...]) -> str | None:
         for w in warnings:
@@ -61,6 +63,7 @@ def _build_tool_statuses(
     baas_f = [f for f in findings if f.layer == "baas"]
     sonar_f = [f for f in findings if f.layer == "sonar"]
     ctr_f = [f for f in findings if f.layer == "container"]
+    iac_f = [f for f in findings if f.layer == "iac"]
     web_f = [f for f in findings if f.layer == "web"]
     hdr_f = [f for f in findings if f.layer == "web-headers"]
     dast_f = [f for f in findings if f.layer == "dast"]
@@ -98,6 +101,13 @@ def _build_tool_statuses(
             ("trivy config", "trivy image", "trivy base image", "docker build"),
             ctr_f,
             fail_if=any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in ctr_f),
+        ),
+        _gate_status(
+            "IaC & Cloud Posture (TF/K8s)",
+            ("checkov scan",),
+            iac_f,
+            fail_if=any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in iac_f),
+            skipped_reason="" if iac_present else "No Terraform (.tf) or Kubernetes manifests found",
         ),
         _gate_status(
             "Web / TLS & Public Ports",
@@ -171,7 +181,7 @@ async def run_scan_job(
         job.stage = "scanning"
         store.update_job(job)
 
-        (sec_f, sec_w), (sast_f, sast_w), (baas_f, baas_w), (sonar_f, sonar_w), (ctr_f, ctr_w), (web_f, web_w, web_posture), (dast_f, dast_w) = await asyncio.gather(
+        (sec_f, sec_w), (sast_f, sast_w), (baas_f, baas_w), (sonar_f, sonar_w), (ctr_f, ctr_w), (iac_f, iac_w, iac_present), (web_f, web_w, web_posture), (dast_f, dast_w) = await asyncio.gather(
             scan_secrets(repo_dir, timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS),
             scan_sast_and_deps(repo_dir, timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS),
             probe_baas(repo_dir),
@@ -188,11 +198,12 @@ async def run_scan_job(
                 enable_image_build=settings.ENABLE_IMAGE_BUILD_SCAN,
                 timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS,
             ),
+            scan_iac(repo_dir, timeout=settings.SCAN_TOOL_TIMEOUT_SECONDS),
             probe_web_target(job.target_url),
             scan_dast(job.target_url, settings, enable_dast=job.enable_dast, dast_tool=job.dast_tool),
         )
-        job.findings = [*sec_f, *sast_f, *baas_f, *sonar_f, *ctr_f, *web_f, *dast_f]
-        job.warnings.extend([*sec_w, *sast_w, *baas_w, *sonar_w, *ctr_w, *web_w, *dast_w])
+        job.findings = [*sec_f, *sast_f, *baas_f, *sonar_f, *ctr_f, *iac_f, *web_f, *dast_f]
+        job.warnings.extend([*sec_w, *sast_w, *baas_w, *sonar_w, *ctr_w, *iac_w, *web_w, *dast_w])
         job.web_posture = web_posture
         job.tool_statuses = _build_tool_statuses(
             job.findings,
@@ -200,6 +211,7 @@ async def run_scan_job(
             settings,
             target_url=job.target_url,
             enable_dast=job.enable_dast,
+            iac_present=iac_present,
         )
         job.control_results = build_control_results(job.tool_statuses, job.findings, profile=job.profile)
         job.gate_decision = evaluate_gate(job.control_results, profile=job.profile, exceptions=job.exceptions)

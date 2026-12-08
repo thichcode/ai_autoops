@@ -61,6 +61,12 @@ class InfraEvidence(BaseModel):
     k8s_unlimited_containers: list[str] = Field(default_factory=list)
     k8s_cluster_admin_bindings: list[str] = Field(default_factory=list)
     k8s_insecure_ingresses: list[str] = Field(default_factory=list)
+    # Live Database fields
+    db_postgres_detected: bool = False
+    db_postgres_ssl: bool | None = None
+    db_postgres_trust_auth: bool | None = None
+    db_redis_detected: bool = False
+    db_redis_requirepass: bool | None = None
 
 
 class InfraAuditIntake(BaseModel):
@@ -354,7 +360,44 @@ def evaluate_infra_evidence(
                 )
             )
 
-    findings = [*os_findings, *docker_findings, *k8s_findings]
+    db_findings: list[Finding] = []
+    db_present = ev.db_postgres_detected or ev.db_redis_detected
+    if ev.db_postgres_detected:
+        if ev.db_postgres_ssl is False:
+            db_findings.append(
+                Finding(
+                    layer="infra",
+                    severity=Severity.HIGH,
+                    title="CIS Database: PostgreSQL SSL/TLS encryption is disabled",
+                    file_path="postgresql.conf",
+                    evidence="ssl=off",
+                    remediation="Enable ssl = on in postgresql.conf with valid server certificates.",
+                )
+            )
+        if ev.db_postgres_trust_auth is True:
+            db_findings.append(
+                Finding(
+                    layer="infra",
+                    severity=Severity.CRITICAL,
+                    title="CIS Database: PostgreSQL pg_hba.conf allows unauthenticated 'trust' access",
+                    file_path="pg_hba.conf",
+                    evidence="auth_method=trust",
+                    remediation="Replace 'trust' with 'scram-sha-256' in pg_hba.conf and reload PostgreSQL.",
+                )
+            )
+    if ev.db_redis_detected and ev.db_redis_requirepass is False:
+        db_findings.append(
+            Finding(
+                layer="infra",
+                severity=Severity.CRITICAL,
+                title="CIS Database: Redis instance has no requirepass authentication configured",
+                file_path="redis.conf",
+                evidence="requirepass=empty",
+                remediation="Configure requirepass / ACL users in Redis and bind only to localhost/internal network.",
+            )
+        )
+
+    findings = [*os_findings, *docker_findings, *k8s_findings, *db_findings]
     os_has_fail = any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in os_findings)
     os_status = "fail" if os_has_fail else ("error" if os_missing else "pass")
     os_detail = (
@@ -410,6 +453,20 @@ def evaluate_infra_evidence(
             status=k8s_status,
             findings_count=len(k8s_findings),
             detail=k8s_detail,
+        ),
+        ToolStatus(
+            name="Database Security Hardening",
+            status=(
+                "skipped"
+                if not db_present
+                else ("fail" if any(f.severity in (Severity.CRITICAL, Severity.HIGH) for f in db_findings) else "pass")
+            ),
+            findings_count=len(db_findings),
+            detail=(
+                "No local PostgreSQL/Redis detected"
+                if not db_present
+                else "Checked PostgreSQL SSL/pg_hba & Redis requirepass"
+            ),
         ),
     ]
 
@@ -530,8 +587,33 @@ print(json.dumps({{"roots": roots[:30], "unlim": unlim[:30], "admins": admins[:2
   fi
 fi
 
-PAYLOAD="$(python3 - "$TOKEN" "$LINUX_IS_ROOT" "$HOSTNAME_VAL" "$OS_REL" "$ASLR_VAL" "$SYN_VAL" "$SSHD_READABLE" "$SSHD_VAL" "$F2B_VAL" "$UFW_VAL" "$DOCKER_PRESENT" "$DOCKER_ACCESSIBLE" "$DOCKER_PS_JSON" "$DOCKER_PRIV_JSON" "$K8S_PRESENT" "$K8S_ERROR" "$K8S_NETPOL" "$K8S_ROOT" "$K8S_UNLIM" "$K8S_ADMIN" "$K8S_ING" << 'PYEOF'
+DB_PG_DETECTED="false"
+DB_PG_SSL="null"
+DB_PG_TRUST="null"
+if systemctl is-active postgresql >/dev/null 2>&1 || pgrep -x postgres >/dev/null 2>&1; then
+  DB_PG_DETECTED="true"
+  PG_HBA="$(find /etc/postgresql -name pg_hba.conf 2>/dev/null | head -n 1 || true)"
+  if [[ -n "$PG_HBA" && -r "$PG_HBA" ]]; then
+    if grep -qE '^[^#].*\\strust(\\s|$)' "$PG_HBA"; then DB_PG_TRUST="true"; else DB_PG_TRUST="false"; fi
+  fi
+  PG_CONF="$(find /etc/postgresql -name postgresql.conf 2>/dev/null | head -n 1 || true)"
+  if [[ -n "$PG_CONF" && -r "$PG_CONF" ]]; then
+    if grep -qE '^\\s*ssl\\s*=\\s*on' "$PG_CONF"; then DB_PG_SSL="true"; else DB_PG_SSL="false"; fi
+  fi
+fi
+
+DB_REDIS_DETECTED="false"
+DB_REDIS_PASS="null"
+if systemctl is-active redis-server >/dev/null 2>&1 || pgrep -x redis-server >/dev/null 2>&1; then
+  DB_REDIS_DETECTED="true"
+  if [[ -r /etc/redis/redis.conf ]]; then
+    if grep -qE '^\\s*requirepass\\s+\\S+' /etc/redis/redis.conf; then DB_REDIS_PASS="true"; else DB_REDIS_PASS="false"; fi
+  fi
+fi
+
+PAYLOAD="$(python3 - "$TOKEN" "$LINUX_IS_ROOT" "$HOSTNAME_VAL" "$OS_REL" "$ASLR_VAL" "$SYN_VAL" "$SSHD_READABLE" "$SSHD_VAL" "$F2B_VAL" "$UFW_VAL" "$DOCKER_PRESENT" "$DOCKER_ACCESSIBLE" "$DOCKER_PS_JSON" "$DOCKER_PRIV_JSON" "$K8S_PRESENT" "$K8S_ERROR" "$K8S_NETPOL" "$K8S_ROOT" "$K8S_UNLIM" "$K8S_ADMIN" "$K8S_ING" "$DB_PG_DETECTED" "$DB_PG_SSL" "$DB_PG_TRUST" "$DB_REDIS_DETECTED" "$DB_REDIS_PASS" << 'PYEOF'
 import json, sys
+def _opt_bool(v): return True if v == "true" else (False if v == "false" else None)
 print(json.dumps({{
     "token": sys.argv[1],
     "evidence": {{
@@ -556,6 +638,11 @@ print(json.dumps({{
         "k8s_unlimited_containers": json.loads(sys.argv[19]),
         "k8s_cluster_admin_bindings": json.loads(sys.argv[20]),
         "k8s_insecure_ingresses": json.loads(sys.argv[21]),
+        "db_postgres_detected": sys.argv[22] == "true",
+        "db_postgres_ssl": _opt_bool(sys.argv[23]),
+        "db_postgres_trust_auth": _opt_bool(sys.argv[24]),
+        "db_redis_detected": sys.argv[25] == "true",
+        "db_redis_requirepass": _opt_bool(sys.argv[26]),
     }},
 }}))
 PYEOF
